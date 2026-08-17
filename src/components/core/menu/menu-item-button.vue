@@ -1,0 +1,97 @@
+<script setup lang="ts">
+import { computed } from 'vue';
+
+import type { FrameworkMenu } from '@/components/core/layouts/menu';
+import { QinIcon } from '@/components/core/base';
+
+defineOptions({ name: 'QinMenuItemButton' });
+
+const props = defineProps<{
+  active: boolean;
+  collapsed?: boolean;
+  collapsedShowTitle?: boolean;
+  containsActive: boolean;
+  hasChildren: boolean;
+  item: FrameworkMenu;
+  level: number;
+  opened: boolean;
+  styleType?: 'plain' | 'rounded';
+}>();
+
+const emit = defineEmits<{ click: [] }>();
+
+/**
+ * 折叠菜单没有图标时使用名称首字符占位。
+ * Array.from 能正确处理中文和超出 BMP 的 Unicode 字符，英文统一转为大写。
+ */
+const fallbackText = computed(() => {
+  const firstCharacter = Array.from(props.item.name.trim())[0] ?? '?';
+  return firstCharacter.toLocaleUpperCase();
+});
+</script>
+
+<template>
+  <button
+    :aria-label="collapsed ? item.name : undefined"
+    :aria-expanded="hasChildren ? opened : undefined"
+    :class="[
+      active
+        ? styleType === 'plain'
+          ? 'bg-primary/10 text-primary before:bg-primary'
+          : 'bg-primary/10 text-primary'
+        : containsActive
+          ? 'bg-primary/5 text-foreground'
+          : 'text-muted-foreground hover:bg-accent-hover hover:text-foreground',
+      styleType === 'plain'
+        ? 'relative rounded-sm before:absolute before:inset-y-1 before:left-0 before:w-0.5 before:rounded-full'
+        : 'rounded-md',
+      collapsed
+        ? collapsedShowTitle
+          ? 'h-12 flex-col justify-center gap-0.5 px-1 py-1'
+          : 'justify-center px-2'
+        : 'justify-start px-3',
+    ]"
+    :style="{
+      paddingLeft: collapsed ? undefined : `${12 + level * 14}px`,
+    }"
+    class="group relative flex h-10 w-full items-center gap-3 text-sm font-medium transition-[color,background-color,box-shadow,transform] duration-200 ease-out active:scale-[0.99]"
+    type="button"
+    @click="emit('click')"
+  >
+    <QinIcon v-if="item.icon" :icon="item.icon" class="size-4 shrink-0" />
+    <span
+      v-else-if="collapsed"
+      aria-hidden="true"
+      class="bg-muted text-muted-foreground group-hover:bg-background group-hover:text-foreground flex size-6 shrink-0 items-center justify-center rounded-md text-[11px] font-semibold transition-[color,background-color,transform] duration-200 group-hover:scale-105"
+    >
+      {{ fallbackText }}
+    </span>
+    <span
+      v-if="!collapsed || collapsedShowTitle"
+      :class="
+        collapsed
+          ? 'w-full text-center text-[10px] leading-3'
+          : 'min-w-0 flex-1 text-left'
+      "
+      class="truncate"
+    >
+      {{ item.name }}
+    </span>
+    <span
+      v-if="item.badge !== undefined && item.badge !== '' && !collapsed"
+      class="bg-primary/10 text-primary ml-auto max-w-16 shrink-0 truncate rounded-full px-1.5 py-0.5 text-[10px] leading-none font-semibold"
+    >
+      {{ item.badge }}
+    </span>
+    <span
+      v-else-if="item.badge !== undefined && item.badge !== ''"
+      class="bg-primary absolute top-1 right-1 size-1.5 rounded-full"
+    />
+    <QinIcon
+      v-if="hasChildren && !collapsed"
+      :class="{ 'rotate-90': opened }"
+      class="size-3.5 shrink-0 transition-transform"
+      icon="lucide:chevron-right"
+    />
+  </button>
+</template>

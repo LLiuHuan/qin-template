@@ -1,0 +1,74 @@
+import { defineConfig, loadEnv } from 'vite';
+import vue from '@vitejs/plugin-vue';
+import tailwindcss from '@tailwindcss/vite';
+import packageJson from './package.json' with { type: 'json' };
+
+function readPort(value: string | undefined): number {
+  const port = Number(value || 3006);
+  if (!Number.isInteger(port) || port < 1 || port > 65_535) {
+    throw new Error(`VITE_PORT 必须是 1 到 65535 之间的整数，当前值：${value}`);
+  }
+  return port;
+}
+
+function readBaseUrl(value: string | undefined): string {
+  const base = value?.trim() || '/';
+  if (base !== './' && !base.startsWith('/') && !/^https?:\/\//u.test(base)) {
+    throw new Error(
+      'VITE_BASE_URL 必须是 ./、以 / 开头的路径或完整 HTTP(S) 地址',
+    );
+  }
+  return base.endsWith('/') ? base : `${base}/`;
+}
+
+function readProxyTarget(value: string | undefined): string | undefined {
+  const target = value?.trim();
+  if (!target) return undefined;
+
+  try {
+    const url = new URL(target);
+    if (!['http:', 'https:'].includes(url.protocol)) throw new Error();
+  } catch {
+    throw new Error('VITE_API_PROXY_URL 必须是完整的 HTTP(S) 地址');
+  }
+  return target;
+}
+
+export default ({ mode }: { mode: string }) => {
+  const root = process.cwd();
+  const env = loadEnv(mode, root);
+  const port = readPort(env.VITE_PORT);
+  const base = readBaseUrl(env.VITE_BASE_URL);
+  const proxyTarget = readProxyTarget(env.VITE_API_PROXY_URL);
+  const version = env.VITE_VERSION?.trim() || packageJson.version;
+
+  return defineConfig({
+    define: {
+      __APP_VERSION__: JSON.stringify(version),
+    },
+    base,
+    server: {
+      port,
+      strictPort: true,
+      // 未配置代理目标时完全省略 proxy，避免请求阶段才抛出无效 target。
+      ...(proxyTarget
+        ? {
+            proxy: {
+              '/api': {
+                target: proxyTarget,
+                changeOrigin: true,
+              },
+            },
+          }
+        : {}),
+    },
+    resolve: {
+      tsconfigPaths: true,
+    },
+    plugins: [vue(), tailwindcss()],
+    preview: {
+      port,
+      strictPort: true,
+    },
+  });
+};

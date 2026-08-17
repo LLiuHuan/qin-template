@@ -1,0 +1,248 @@
+import { computed, onMounted, watch } from 'vue';
+import { storeToRefs } from 'pinia';
+import { useRoute, useRouter } from 'vue-router';
+
+import type { RouteLocationNormalizedLoaded } from 'vue-router';
+import type { FrameworkTab } from '@/store/modules/tabbar';
+import { $t, $te, i18n } from '@/locales';
+import { useTabbarStore } from '@/store/modules/tabbar';
+
+interface UseTabbarNavigationOptions {
+  maxCount: () => number;
+  persist: () => boolean;
+  visitHistory: () => boolean;
+  onActiveChange: () => void;
+}
+
+/**
+ * 统一管理标签栏与 Vue Router、Pinia 之间的状态同步。
+ *
+ * DOM 滚动和拖拽等视图行为由组件及独立 composable 负责，这里只处理标签数据、
+ * 固定标签初始化、关闭策略和路由跳转，避免展示组件同时维护多套状态规则。
+ */
+export function useTabbarNavigation(options: UseTabbarNavigationOptions) {
+  const route = useRoute();
+  const router = useRouter();
+  const tabbarStore = useTabbarStore();
+  const { tabs } = storeToRefs(tabbarStore);
+
+  const activeKey = computed(() => route.fullPath);
+  const currentTab = computed(() =>
+    tabs.value.find((tab) => tab.key === activeKey.value),
+  );
+  const currentIndex = computed(() =>
+    tabs.value.findIndex((tab) => tab.key === activeKey.value),
+  );
+  const canCloseCurrent = computed(() =>
+    Boolean(currentTab.value?.fixed === false),
+  );
+  const canCloseLeft = computed(() =>
+    tabs.value.some((tab, index) => index < currentIndex.value && !tab.fixed),
+  );
+  const canCloseRight = computed(() =>
+    tabs.value.some((tab, index) => index > currentIndex.value && !tab.fixed),
+  );
+  const canCloseOther = computed(() =>
+    tabs.value.some((tab) => !tab.fixed && tab.key !== activeKey.value),
+  );
+  const canCloseAll = computed(() => tabs.value.some((tab) => !tab.fixed));
+
+  watch(
+    () => route.fullPath,
+    () => {
+      if (!route.matched.length || route.meta.isHideTab) return;
+      addRouteTab(route);
+      tabbarStore.recordVisit(route.fullPath, options.visitHistory());
+      options.onActiveChange();
+    },
+    { immediate: true },
+  );
+
+  watch(
+    options.maxCount,
+    (maxCount) => tabbarStore.enforceMaxCount(maxCount, activeKey.value),
+    { immediate: true },
+  );
+
+  watch(
+    options.visitHistory,
+    (enabled) => {
+      if (enabled) tabbarStore.recordVisit(activeKey.value);
+      else tabbarStore.recordVisit('', false);
+    },
+    { immediate: true },
+  );
+
+  watch(
+    options.persist,
+    (persist) => {
+      tabbarStore.setPersistence(persist);
+      // 关闭持久化时只保留当前页和固定页，避免旧会话页签影响当前会话。
+      if (!persist) tabbarStore.closeOther(activeKey.value);
+    },
+    { immediate: true },
+  );
+
+  // 语言包切换完成后同步刷新已持久化的标签标题。
+  watch(() => i18n.global.locale.value, refreshTabTitles);
+
+  onMounted(() => {
+    initializeFixedTabs();
+    removeInvalidTabs();
+    addRouteTab(route);
+    options.onActiveChange();
+  });
+
+  function initializeFixedTabs() {
+    router
+      .getRoutes()
+      .filter((record) => record.meta.fixedTab && !record.meta.isHideTab)
+      .forEach((record) => {
+        if (record.path.includes(':')) return;
+        tabbarStore.addTab({
+          affix: true,
+          fixed: true,
+          icon: getMetaIcon(record.meta.icon),
+          key: record.path,
+          title: resolveTitle(record.meta.title, record.name),
+        });
+      });
+  }
+
+  function removeInvalidTabs() {
+    for (const tab of [...tabs.value]) {
+      if (!tab.key) {
+        tabbarStore.removeTab(tab.key, true);
+        continue;
+      }
+      const resolved = router.resolve(tab.key);
+      const deepestRecord = resolved.matched.at(-1);
+      if (
+        !resolved.matched.length ||
+        Boolean(deepestRecord?.redirect) ||
+        resolved.meta.isHideTab
+      ) {
+        tabbarStore.removeTab(tab.key, true);
+      }
+    }
+  }
+
+  function addRouteTab(currentRoute: RouteLocationNormalizedLoaded) {
+    // Router 完成首次导航前 matched 为空，不能生成空白占位标签。
+    if (!currentRoute.matched.length || currentRoute.meta.isHideTab) return;
+
+    const deepestRecord = currentRoute.matched.at(-1);
+    const affix = Boolean(currentRoute.meta.fixedTab);
+    tabbarStore.addTab(
+      {
+        affix,
+        fixed: affix,
+        icon: getMetaIcon(currentRoute.meta.icon ?? deepestRecord?.meta.icon),
+        key: currentRoute.fullPath,
+        title: resolveTitle(
+          currentRoute.meta.title ?? deepestRecord?.meta.title,
+          currentRoute.name,
+        ),
+      },
+      options.maxCount(),
+    );
+  }
+
+  function refreshTabTitles() {
+    for (const tab of tabs.value) {
+      const resolved = router.resolve(tab.key);
+      const deepestRecord = resolved.matched.at(-1);
+      if (!deepestRecord) continue;
+      tabbarStore.addTab({
+        ...tab,
+        icon:
+          getMetaIcon(resolved.meta.icon ?? deepestRecord.meta.icon) ??
+          tab.icon,
+        title: resolveTitle(
+          resolved.meta.title ?? deepestRecord.meta.title,
+          resolved.name ?? tab.title,
+        ),
+      });
+    }
+  }
+
+  function resolveTitle(title: unknown, fallback: unknown) {
+    const rawTitle = String(title ?? fallback ?? $t('common.untitledPage'));
+    return $te(rawTitle) ? $t(rawTitle) : rawTitle;
+  }
+
+  function getMetaIcon(icon: unknown) {
+    return typeof icon === 'string' ? icon : undefined;
+  }
+
+  async function selectTab(tab: FrameworkTab) {
+    if (tab.key !== activeKey.value) await router.push(tab.key);
+  }
+
+  async function closeTab(tab: FrameworkTab) {
+    if (tab.fixed) return;
+    const closingIndex = tabs.value.findIndex((item) => item.key === tab.key);
+    const wasActive = tab.key === activeKey.value;
+    const historyFallback = options.visitHistory()
+      ? tabbarStore.getLastVisited(tab.key)
+      : undefined;
+    tabbarStore.removeTab(tab.key);
+    if (!wasActive) return;
+
+    const nextTab =
+      tabs.value.find((item) => item.key === historyFallback) ??
+      tabs.value[Math.min(closingIndex, tabs.value.length - 1)] ??
+      tabs.value.at(-1);
+    if (nextTab) await router.push(nextTab.key);
+  }
+
+  async function ensureActiveTab() {
+    if (tabs.value.some((tab) => tab.key === activeKey.value)) return;
+    const fallback = tabs.value.at(-1);
+    if (fallback) await router.push(fallback.key);
+    else addRouteTab(route);
+  }
+
+  async function closeCurrent() {
+    if (currentTab.value) await closeTab(currentTab.value);
+  }
+
+  async function closeLeft() {
+    tabbarStore.closeLeft(activeKey.value);
+    await ensureActiveTab();
+  }
+
+  async function closeRight() {
+    tabbarStore.closeRight(activeKey.value);
+    await ensureActiveTab();
+  }
+
+  async function closeOther() {
+    tabbarStore.closeOther(activeKey.value);
+    await ensureActiveTab();
+  }
+
+  async function closeAll() {
+    tabbarStore.closeAll();
+    await ensureActiveTab();
+  }
+
+  return {
+    activeKey,
+    canCloseAll,
+    canCloseCurrent,
+    canCloseLeft,
+    canCloseOther,
+    canCloseRight,
+    closeAll,
+    closeCurrent,
+    closeLeft,
+    closeOther,
+    closeRight,
+    closeTab,
+    currentTab,
+    selectTab,
+    tabbarStore,
+    tabs,
+  };
+}

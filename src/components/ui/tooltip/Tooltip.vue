@@ -1,0 +1,14 @@
+<script setup lang="ts">
+import type { TooltipRootEmits, TooltipRootProps } from 'reka-ui';
+import { TooltipRoot, useForwardPropsEmits } from 'reka-ui';
+
+const props = defineProps<TooltipRootProps>();
+const emit = defineEmits<TooltipRootEmits>();
+const forwarded = useForwardPropsEmits(props, emit);
+</script>
+
+<template>
+  <TooltipRoot v-slot="slotProps" v-bind="forwarded">
+    <slot v-bind="slotProps" />
+  </TooltipRoot>
+</template>

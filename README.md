@@ -1,0 +1,118 @@
+# Qin Admin Template
+
+基于 Vue 3、TypeScript、Vite、Pinia、Tailwind CSS 和 shadcn-vue 的后台管理基础框架。布局能力参考 Vben Admin，视觉风格偏向 Art Design Pro；框架层只约束组件接口，不限制业务页面继续引入其他组件库。
+
+## 开始使用
+
+```bash
+pnpm install
+pnpm dev
+```
+
+提交或部署前至少执行：
+
+```bash
+pnpm check
+pnpm run build
+```
+
+项目不内置测试代码。新增 shadcn-vue 组件时使用：
+
+```bash
+pnpm dlx shadcn-vue@latest add <component>
+```
+
+## 目录职责
+
+```text
+src/
+├── api/                    # 后端接口适配层，页面不直接拼接请求
+├── components/
+│   ├── core/               # 与组件库无关的框架组件和布局契约
+│   └── ui/                 # shadcn-vue 生成的基础组件
+├── composables/            # 应用级可组合逻辑和副作用
+├── layouts/                # 路由布局；负责组装框架，不承载业务页面
+├── locales/                # 国际化初始化和语言包
+├── router/
+│   ├── guards/             # 全局路由守卫
+│   └── routers/            # 基础、应用和开发示例路由
+├── store/modules/          # 按领域拆分的 Pinia Store
+├── utils/                  # 无业务状态的通用工具和偏好模型
+└── views/                  # 路由页面
+```
+
+关键边界：
+
+- `App.vue` 仅运行应用级初始化并渲染 `RouterView`。
+- `layouts/basic` 负责把偏好、菜单、用户会话和后台布局组合起来。
+- `QinLayout` 是布局渲染入口；布局模式、滚动行为、菜单工具分别位于对应 hooks 中。
+- `components/core` 不直接依赖具体业务；`components/ui` 可由 shadcn-vue 更新或替换。
+- `applicationRoutes.ts` 是后台路由与菜单的唯一数据源，避免维护两份菜单配置。
+
+## 路由与菜单
+
+在 `src/router/routers/dashboardRoutes.ts` 中添加正式路由，或按业务域新增路由文件后统一合并到 `applicationRoutes.ts`。菜单由路由元信息自动生成，常用字段包括：
+
+- `title`：菜单、面包屑和页签标题。
+- `icon`：Iconify 图标名。
+- `order`：同级排序。
+- `badge`：菜单徽标。
+- `isHide`：从菜单隐藏但保留路由。
+- `fixedTab`：固定页签。
+- `keepAlive`：是否缓存页面。
+- `href` / `openInNewWindow`：外部链接。
+
+多级示例菜单仅用于布局开发。开发模式由 `.env.development` 默认开启，生产环境通过 `VITE_ENABLE_EXAMPLE_ROUTES=false` 排除。
+
+## 国际化
+
+语言包加载能力位于 `src/locales`，框架内置的路由、布局、偏好面板、登录和异常页均使用语言键，默认提供简体中文和英文并开启语言切换入口。新增路由时应把 `meta.title` 配置为语言键；页面私有语言包可以放在对应页面的 `langs` 目录中，加载器会自动合并。
+
+## 持续集成
+
+`.github/workflows/quality.yml` 会在主分支推送和 Pull Request 时使用锁文件安装依赖，并执行 `pnpm run check` 与生产构建。模板按当前约定不包含测试任务；业务项目增加测试后，可以在同一工作流中追加对应命令。
+
+## 登录与用户会话
+
+`src/api/auth.ts` 是认证适配边界，默认请求 `VITE_AUTH_LOGIN_URL`，期望返回：
+
+```ts
+interface LoginResult {
+  token: string;
+  user: {
+    id: string;
+    name: string;
+    avatar?: string;
+    description?: string;
+  };
+}
+```
+
+后端字段不同只需替换该适配器。布局通过 `sessionStore` 读取用户，不在组件内硬编码账号。接入权限系统时，应在路由守卫中完成 token 校验、用户资料恢复和动态路由注册。
+
+## 环境变量
+
+通用配置位于 `.env`：
+
+- `VITE_BASE_URL`：部署基础路径。
+- `VITE_PORT`：开发服务端口。
+- `VITE_API_PROXY_URL`：开发环境 API 代理目标。
+- `VITE_AUTH_ENABLED`：是否启用路由登录校验；生产环境必须为 `true`。
+- `VITE_AUTH_LOGIN_URL`：登录接口地址。
+- `VITE_ROUTER_HISTORY`：`history` 或 `hash`。
+- `VITE_STORAGE_PREFIX`：本地存储命名空间，项目间必须保持唯一。
+- `VITE_ENABLE_EXAMPLE_ROUTES`：是否挂载布局开发用示例路由。
+
+`VITE_PORT`、`VITE_BASE_URL` 和 `VITE_API_PROXY_URL` 会在 Vite 启动时校验，配置错误会直接终止构建，避免无效值进入部署产物。所有 `VITE_*` 变量都会暴露给浏览器，禁止在其中保存密钥、私钥或后端凭据。
+
+## 本地存储
+
+`src/utils/storage` 统一管理 Web Storage、Pinia 持久化和 IndexedDB 命名空间。工具层只清理当前项目的数据，并对隐私模式、浏览器禁用存储和配额不足进行容错。勾选“保持登录状态”时令牌保存在 localStorage，否则只保存在 sessionStorage；安全要求较高的项目应改用后端签发的 `HttpOnly`、`Secure`、`SameSite` Cookie，并相应调整认证适配器和路由守卫。
+
+## 生产接入清单
+
+1. 修改应用名称、favicon、存储前缀和接口环境变量。
+2. 替换认证适配器，在现有认证守卫上接入用户资料恢复和业务权限校验。
+3. 将正式业务路由合并到 `applicationRoutes.ts`。
+4. 根据项目要求设置反向代理和 history fallback。
+5. 使用真实生产环境变量执行 `pnpm check`、`pnpm run build` 和 `pnpm preview`，确认资源基础路径、接口地址和服务端 history fallback。

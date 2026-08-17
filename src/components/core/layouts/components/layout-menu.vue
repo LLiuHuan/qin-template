@@ -1,0 +1,57 @@
+<script lang="ts" setup>
+import type { FrameworkMenu, FrameworkMenuMode } from '../menu';
+import { QinMenu } from '@/components/core/menu';
+
+interface Props {
+  /** 菜单列表。 */
+  menus?: FrameworkMenu[];
+  /** 当前激活菜单。 */
+  active?: string;
+  /** 水平菜单对齐方式。 */
+  align?: 'center' | 'end' | 'start';
+  /** 同一级菜单是否只展开一个目录。 */
+  accordion?: boolean;
+  /** 点击目录时是否进入第一个可访问子菜单。 */
+  autoActivateChild?: boolean;
+  /** 菜单模式。 */
+  mode?: FrameworkMenuMode;
+  /** 是否折叠。 */
+  collapsed?: boolean;
+  /** 折叠时是否在图标下方显示菜单标题。 */
+  collapsedShowTitle?: boolean;
+  /** 菜单项视觉风格。 */
+  styleType?: 'plain' | 'rounded';
+}
+
+withDefaults(defineProps<Props>(), {
+  menus: () => [],
+  active: '',
+  align: 'start',
+  accordion: true,
+  autoActivateChild: false,
+  mode: 'vertical',
+  collapsed: false,
+  collapsedShowTitle: false,
+  styleType: 'rounded',
+});
+
+const emit = defineEmits<{
+  select: [path: string];
+}>();
+</script>
+
+<template>
+  <!-- 布局仅依赖统一菜单契约，具体交互由框架菜单组件实现。 -->
+  <QinMenu
+    :active="active"
+    :align="align"
+    :accordion="accordion"
+    :auto-activate-child="autoActivateChild"
+    :collapsed="collapsed"
+    :collapsed-show-title="collapsedShowTitle"
+    :menus="menus"
+    :mode="mode"
+    :style-type="styleType"
+    @select="(path: string) => emit('select', path)"
+  />
+</template>

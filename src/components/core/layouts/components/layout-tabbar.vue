@@ -1,0 +1,295 @@
+<script setup lang="ts">
+import { nextTick, onBeforeUnmount, ref } from 'vue';
+
+import type { FrameworkTab } from '@/store/modules/tabbar';
+import { QinIcon } from '@/components/core/base';
+import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { useTabbarNavigation } from '../hooks/use-tabbar-navigation';
+import { useTabbarSortable } from '../hooks/use-tabbar-sortable';
+import LayoutTabbarItem from './layout-tabbar-item.vue';
+
+defineOptions({ name: 'LayoutTabbar' });
+
+const props = withDefaults(
+  defineProps<{
+    draggable?: boolean;
+    height?: number;
+    maximized?: boolean;
+    maxCount?: number;
+    middleClickToClose?: boolean;
+    persist?: boolean;
+    showIcon?: boolean;
+    showMaximize?: boolean;
+    showMore?: boolean;
+    showRefresh?: boolean;
+    styleType?: 'brisk' | 'card' | 'chrome' | 'plain';
+    visitHistory?: boolean;
+    wheelable?: boolean;
+  }>(),
+  {
+    draggable: true,
+    height: 40,
+    maximized: false,
+    maxCount: 0,
+    middleClickToClose: false,
+    persist: true,
+    showIcon: true,
+    showMaximize: true,
+    showMore: true,
+    showRefresh: true,
+    styleType: 'chrome',
+    visitHistory: true,
+    wheelable: true,
+  },
+);
+
+const emit = defineEmits<{
+  refresh: [];
+  'update:maximized': [maximized: boolean];
+}>();
+
+const scrollElement = ref<HTMLElement>();
+const activeElement = ref<HTMLElement>();
+const tabElements = new Map<string, HTMLElement>();
+
+const {
+  activeKey,
+  canCloseAll,
+  canCloseCurrent,
+  canCloseLeft,
+  canCloseOther,
+  canCloseRight,
+  closeAll,
+  closeCurrent,
+  closeLeft,
+  closeOther,
+  closeRight,
+  closeTab,
+  currentTab,
+  selectTab,
+  tabbarStore,
+  tabs,
+} = useTabbarNavigation({
+  maxCount: () => props.maxCount,
+  onActiveChange: () => void scrollActiveIntoView(),
+  persist: () => props.persist,
+  visitHistory: () => props.visitHistory,
+});
+
+const { draggingKey } = useTabbarSortable({
+  draggable: () => props.draggable,
+  element: scrollElement,
+  store: tabbarStore,
+  tabs,
+});
+
+onBeforeUnmount(() => tabElements.clear());
+
+function refreshCurrent() {
+  emit('refresh');
+}
+
+function handleWheel(event: WheelEvent) {
+  if (!props.wheelable || !scrollElement.value) return;
+  const delta =
+    Math.abs(event.deltaX) > Math.abs(event.deltaY)
+      ? event.deltaX
+      : event.deltaY;
+  if (!delta) return;
+  event.preventDefault();
+  scrollElement.value.scrollLeft += delta;
+}
+
+function setTabElement(element: unknown, tab: FrameworkTab) {
+  if (element instanceof HTMLElement) tabElements.set(tab.key, element);
+  else tabElements.delete(tab.key);
+  if (tab.key === activeKey.value) {
+    activeElement.value = element instanceof HTMLElement ? element : undefined;
+  }
+}
+
+/** 支持标准页签方向键导航，并在路由完成切换后把焦点交给新页签。 */
+async function navigateTab(
+  tab: FrameworkTab,
+  direction: 'first' | 'last' | 'next' | 'previous',
+) {
+  const current = tabs.value.findIndex((item) => item.key === tab.key);
+  if (current < 0 || tabs.value.length < 2) return;
+
+  const targetIndex = {
+    first: 0,
+    last: tabs.value.length - 1,
+    next: (current + 1) % tabs.value.length,
+    previous: (current - 1 + tabs.value.length) % tabs.value.length,
+  }[direction];
+  const target = tabs.value[targetIndex];
+  if (!target) return;
+
+  await selectTab(target);
+  await nextTick();
+  tabElements
+    .get(target.key)
+    ?.querySelector<HTMLElement>('[role="tab"]')
+    ?.focus();
+}
+
+async function scrollActiveIntoView() {
+  await nextTick();
+  activeElement.value?.scrollIntoView({
+    behavior: 'smooth',
+    block: 'nearest',
+    inline: 'nearest',
+  });
+}
+</script>
+
+<template>
+  <div
+    :style="{ height: `${height}px` }"
+    :class="styleType === 'card' ? 'items-center' : 'items-end'"
+    class="qin-layout-tabbar bg-header relative z-20 flex shrink-0"
+  >
+    <div
+      ref="scrollElement"
+      :class="
+        styleType === 'card' ? 'h-full items-center py-1' : 'items-end pt-1.5'
+      "
+      class="flex min-w-0 flex-1 scrollbar-none gap-0 overflow-x-auto pr-1.5"
+      role="tablist"
+      :aria-label="$t('tabbar.tablist')"
+      @wheel="handleWheel"
+    >
+      <div
+        v-for="tab in tabs"
+        :key="tab.key"
+        :ref="(element) => setTabElement(element, tab)"
+        :data-tab-draggable="String(draggable && !tab.fixed)"
+        :data-tab-key="tab.key"
+        :class="{ 'opacity-45': draggingKey === tab.key }"
+        class="shrink-0 transition-opacity duration-150 data-[tab-draggable=true]:cursor-grab"
+      >
+        <LayoutTabbarItem
+          :active="tab.key === activeKey"
+          :middle-click-to-close="middleClickToClose"
+          :show-icon="showIcon"
+          :style-type="styleType"
+          :tab="tab"
+          @close="closeTab(tab)"
+          @navigate="navigateTab(tab, $event)"
+          @select="selectTab(tab)"
+        />
+      </div>
+    </div>
+
+    <div
+      v-if="showRefresh || showMaximize || showMore"
+      class="qin-layout-tabbar-actions flex h-full shrink-0 items-center bg-transparent px-1"
+    >
+      <Button
+        v-if="showRefresh"
+        :aria-label="$t('tabbar.refreshCurrent')"
+        class="text-muted-foreground hover:text-foreground size-7 rounded-md max-sm:hidden"
+        size="icon"
+        :title="$t('tabbar.refreshCurrent')"
+        variant="ghost"
+        @click="refreshCurrent"
+      >
+        <QinIcon class="size-3.5" icon="lucide:rotate-cw" />
+      </Button>
+      <Button
+        v-if="showMaximize"
+        :aria-label="
+          maximized ? $t('tabbar.unmaximize') : $t('tabbar.maximize')
+        "
+        class="text-muted-foreground hover:text-foreground size-7 rounded-md max-sm:hidden"
+        size="icon"
+        :title="maximized ? $t('tabbar.unmaximize') : $t('tabbar.maximize')"
+        variant="ghost"
+        @click="emit('update:maximized', !maximized)"
+      >
+        <QinIcon
+          class="size-3.5"
+          :icon="maximized ? 'lucide:minimize-2' : 'lucide:maximize-2'"
+        />
+      </Button>
+
+      <DropdownMenu v-if="showMore">
+        <DropdownMenuTrigger as-child>
+          <Button
+            :aria-label="$t('tabbar.actions')"
+            class="text-muted-foreground hover:text-foreground size-7 rounded-md"
+            size="icon"
+            :title="$t('tabbar.actions')"
+            variant="ghost"
+          >
+            <QinIcon class="size-4" icon="lucide:chevron-down" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" class="w-44">
+          <DropdownMenuItem
+            :disabled="!currentTab || currentTab.affix"
+            @select="currentTab && tabbarStore.toggleFixed(currentTab.key)"
+          >
+            <QinIcon
+              :icon="currentTab?.fixed ? 'lucide:pin-off' : 'lucide:pin'"
+            />
+            {{
+              currentTab?.affix
+                ? $t('tabbar.fixed')
+                : currentTab?.fixed
+                  ? $t('tabbar.unpin')
+                  : $t('tabbar.pin')
+            }}
+          </DropdownMenuItem>
+          <DropdownMenuItem @select="refreshCurrent">
+            <QinIcon icon="lucide:rotate-cw" />
+            {{ $t('tabbar.refresh') }}
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem :disabled="!canCloseCurrent" @select="closeCurrent">
+            <QinIcon icon="lucide:x" />
+            {{ $t('tabbar.closeCurrent') }}
+          </DropdownMenuItem>
+          <DropdownMenuItem :disabled="!canCloseLeft" @select="closeLeft">
+            <QinIcon icon="lucide:arrow-left-to-line" />
+            {{ $t('tabbar.closeLeft') }}
+          </DropdownMenuItem>
+          <DropdownMenuItem :disabled="!canCloseRight" @select="closeRight">
+            <QinIcon icon="lucide:arrow-right-to-line" />
+            {{ $t('tabbar.closeRight') }}
+          </DropdownMenuItem>
+          <DropdownMenuItem :disabled="!canCloseOther" @select="closeOther">
+            <QinIcon icon="lucide:circle-x" />
+            {{ $t('tabbar.closeOther') }}
+          </DropdownMenuItem>
+          <DropdownMenuItem :disabled="!canCloseAll" @select="closeAll">
+            <QinIcon icon="lucide:trash-2" />
+            {{ $t('tabbar.closeAll') }}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+  </div>
+</template>
+
+<style>
+.tab-sortable-ghost {
+  opacity: 0.35;
+}
+
+.tab-sortable-chosen {
+  cursor: grabbing;
+}
+
+.tab-sortable-drag {
+  opacity: 1;
+  transform: translateZ(0) scale(1.02);
+}
+</style>

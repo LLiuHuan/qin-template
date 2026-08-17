@@ -1,0 +1,419 @@
+import type { Ref } from 'vue';
+
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+
+import type { FrameworkMenu } from '../menu';
+import type { QinLayoutEmit } from '../qin-layout/types';
+import type { LayoutOptionsType } from '@/utils/preference';
+import { LayoutOptions } from '@/utils/preference';
+import {
+  findMenuByPath,
+  findTopMenuByPath,
+  normalizeMenus,
+  pickNavigableMenu,
+} from './layout-menu';
+
+interface LayoutNavigationProps {
+  menus: FrameworkMenu[];
+  navigationSplit: boolean;
+  sideCollapseWidth: number;
+  sidebarAutoActivateChild: boolean;
+  sidebarCollapsed: boolean;
+  sidebarExpandOnHover: boolean;
+  sidebarExtraCollapsed: boolean;
+  sidebarExtraCollapsedWidth: number;
+  sidebarExtraFixed: boolean;
+  sidebarMixedCollapsed: boolean;
+  sidebarWidth: number;
+}
+
+interface LayoutNavigationMode {
+  currentLayout: Readonly<Ref<LayoutOptionsType>>;
+  hasRail: Readonly<Ref<boolean>>;
+  hasSidebar: Readonly<Ref<boolean>>;
+  hasTopMenu: Readonly<Ref<boolean>>;
+  isHeaderMixedNav: Readonly<Ref<boolean>>;
+  isHeaderNav: Readonly<Ref<boolean>>;
+  isHeaderSidebarNav: Readonly<Ref<boolean>>;
+  isMixedNav: Readonly<Ref<boolean>>;
+  isSidebarMixedNav: Readonly<Ref<boolean>>;
+  resolvedIsMobile: Readonly<Ref<boolean>>;
+}
+
+/**
+ * 统一管理六种布局共享的菜单派生状态和侧栏瞬时交互。
+ *
+ * 布局组件只负责结构编排；菜单切换、双列固定、悬浮延时和外链导航都在
+ * 这里保持同一套行为，避免不同布局逐渐产生交互差异。
+ */
+export function useLayoutNavigation(
+  props: LayoutNavigationProps,
+  mode: LayoutNavigationMode,
+  emit: QinLayoutEmit,
+) {
+  const route = useRoute();
+  const router = useRouter();
+  const sidebarCollapsed = ref(props.sidebarCollapsed);
+  const sidebarExtraCollapsed = ref(props.sidebarExtraCollapsed);
+  const sidebarExtraFixed = ref(props.sidebarExtraFixed);
+  const sidebarMixedCollapsed = ref(props.sidebarMixedCollapsed);
+  const mobileMenuOpen = ref(false);
+  const activeTopMenuPath = ref('');
+  const activeRailMenuPath = ref('');
+  const sidebarHoverExpanded = ref(false);
+  const dualExtraOpen = ref(props.sidebarExtraFixed);
+  const lastActiveMenuByTop = new Map<string, string>();
+  let sidebarHoverTimer: ReturnType<typeof setTimeout> | undefined;
+  let dualExtraCloseTimer: ReturnType<typeof setTimeout> | undefined;
+
+  const resolvedMenus = computed(() => normalizeMenus(props.menus));
+  const activeMenuPath = computed(
+    () => (route.meta.activePath as string | undefined) ?? route.path,
+  );
+  const currentTopMenu = computed(() => {
+    const path = activeTopMenuPath.value || resolvedMenus.value[0]?.path;
+    return resolvedMenus.value.find((item) => item.path === path);
+  });
+  const railMenus = computed(() =>
+    mode.isHeaderMixedNav.value
+      ? (currentTopMenu.value?.children ?? [])
+      : resolvedMenus.value,
+  );
+  const currentRailMenu = computed(() =>
+    railMenus.value.find((item) => item.path === activeRailMenuPath.value),
+  );
+  const extraSidebarTitle = computed(() =>
+    mode.isHeaderMixedNav.value
+      ? currentRailMenu.value?.name
+      : currentTopMenu.value?.name,
+  );
+  const resolvedRailActivePath = computed(() =>
+    mode.isHeaderMixedNav.value
+      ? activeRailMenuPath.value
+      : activeTopMenuPath.value,
+  );
+  const shouldSplitHeaderMenus = computed(
+    () =>
+      props.navigationSplit &&
+      (mode.isMixedNav.value || mode.isHeaderMixedNav.value) &&
+      !mode.resolvedIsMobile.value,
+  );
+  const headerMenus = computed(() => {
+    if (!mode.hasTopMenu.value) return [];
+    if (!shouldSplitHeaderMenus.value) return resolvedMenus.value;
+
+    return resolvedMenus.value.map((menu) => ({
+      ...menu,
+      children: undefined,
+    }));
+  });
+  const sidebarMenus = computed(() => {
+    if (!mode.hasSidebar.value || mode.isHeaderNav.value) return [];
+    if (
+      mode.resolvedIsMobile.value ||
+      mode.currentLayout.value === LayoutOptions.Left ||
+      mode.isHeaderSidebarNav.value
+    ) {
+      return resolvedMenus.value;
+    }
+    if (mode.isMixedNav.value) {
+      return props.navigationSplit
+        ? (currentTopMenu.value?.children ?? [])
+        : resolvedMenus.value;
+    }
+    if (mode.isHeaderMixedNav.value) {
+      return currentRailMenu.value?.children ?? [];
+    }
+    return mode.isSidebarMixedNav.value
+      ? (currentTopMenu.value?.children ?? [])
+      : [];
+  });
+  const shouldRenderSidebar = computed(
+    () =>
+      mode.hasSidebar.value &&
+      (mode.resolvedIsMobile.value ||
+        (!mode.isMixedNav.value && !mode.hasRail.value) ||
+        sidebarMenus.value.length > 0),
+  );
+  const sidebarVisualCollapsed = computed(
+    () =>
+      (mode.hasRail.value
+        ? sidebarExtraFixed.value && sidebarExtraCollapsed.value
+        : sidebarCollapsed.value) &&
+      !(props.sidebarExpandOnHover && sidebarHoverExpanded.value),
+  );
+  const dualExtraFloating = computed(
+    () => mode.hasRail.value && !sidebarExtraFixed.value,
+  );
+  const dualExtraVisible = computed(
+    () => sidebarExtraFixed.value || dualExtraOpen.value,
+  );
+  const desktopSidebarWidth = computed(() =>
+    sidebarVisualCollapsed.value
+      ? mode.hasRail.value
+        ? props.sidebarExtraCollapsedWidth
+        : props.sideCollapseWidth
+      : props.sidebarWidth,
+  );
+  // 顶部通栏 + 侧边导航布局中，Logo 属于 Header，不应跟随下方侧栏折叠。
+  const headerSidebarWidth = computed(() => props.sidebarWidth);
+
+  function clearSidebarHoverTimer() {
+    if (sidebarHoverTimer) clearTimeout(sidebarHoverTimer);
+    sidebarHoverTimer = undefined;
+  }
+
+  function clearDualExtraCloseTimer() {
+    if (dualExtraCloseTimer) clearTimeout(dualExtraCloseTimer);
+    dualExtraCloseTimer = undefined;
+  }
+
+  function restoreActiveMenuContext() {
+    const topMenu = findTopMenuByPath(
+      resolvedMenus.value,
+      activeMenuPath.value,
+    );
+    activeTopMenuPath.value =
+      topMenu?.path ?? resolvedMenus.value[0]?.path ?? '';
+
+    if (!mode.isHeaderMixedNav.value) return;
+    const railMenu = findTopMenuByPath(
+      topMenu?.children ?? [],
+      activeMenuPath.value,
+    );
+    activeRailMenuPath.value =
+      railMenu?.path ?? topMenu?.children?.[0]?.path ?? '';
+  }
+
+  async function handleMenuSelect(path: string, closeDualExtra = true) {
+    const menu = findMenuByPath(resolvedMenus.value, path);
+    if (!menu) return;
+
+    const target = pickNavigableMenu(menu);
+    emit('menuSelect', target);
+    mobileMenuOpen.value = false;
+    if (closeDualExtra && dualExtraFloating.value) {
+      dualExtraOpen.value = false;
+    }
+
+    if (/^https?:\/\//u.test(target.path)) {
+      globalThis.open(
+        target.path,
+        target.openInNewWindow === false ? '_self' : '_blank',
+        'noopener,noreferrer',
+      );
+      return;
+    }
+
+    await router.push({ path: target.path, query: target.query });
+  }
+
+  async function handleTopMenuSelect(path: string) {
+    const menu = findMenuByPath(resolvedMenus.value, path);
+    if (!menu) return;
+
+    if (/^https?:\/\//u.test(menu.path) && menu.openInNewWindow !== false) {
+      await handleMenuSelect(menu.path, false);
+      return;
+    }
+
+    activeTopMenuPath.value = menu.path;
+    if (mode.isHeaderMixedNav.value) {
+      activeRailMenuPath.value = menu.children?.[0]?.path ?? '';
+      dualExtraOpen.value = Boolean(menu.children?.[0]?.children?.length);
+    }
+    if (!shouldSplitHeaderMenus.value || !menu.children?.length) {
+      await handleMenuSelect(menu.path, false);
+      return;
+    }
+
+    if (props.sidebarAutoActivateChild) {
+      const rememberedPath = lastActiveMenuByTop.get(menu.path);
+      const rememberedMenu = rememberedPath
+        ? findMenuByPath(menu.children, rememberedPath)
+        : undefined;
+      await handleMenuSelect(rememberedMenu?.path ?? menu.path, false);
+    }
+  }
+
+  function handleRailSelect(menu: FrameworkMenu) {
+    if (mode.isHeaderMixedNav.value) {
+      activeRailMenuPath.value = menu.path;
+    } else {
+      activeTopMenuPath.value = menu.path;
+    }
+    if (menu.children?.length) dualExtraOpen.value = true;
+    void handleMenuSelect(menu.path, false);
+  }
+
+  function toggleMenu() {
+    if (mode.resolvedIsMobile.value) {
+      mobileMenuOpen.value = !mobileMenuOpen.value;
+      return;
+    }
+    sidebarCollapsed.value = !sidebarCollapsed.value;
+    emit('update:sidebarCollapsed', sidebarCollapsed.value);
+  }
+
+  function toggleExtraMenu() {
+    sidebarExtraCollapsed.value = !sidebarExtraCollapsed.value;
+    emit('update:sidebarExtraCollapsed', sidebarExtraCollapsed.value);
+  }
+
+  function toggleExtraFixed() {
+    sidebarExtraFixed.value = !sidebarExtraFixed.value;
+    dualExtraOpen.value = true;
+    emit('update:sidebarExtraFixed', sidebarExtraFixed.value);
+  }
+
+  function handleMixedCollapsedUpdate(collapsed: boolean) {
+    sidebarMixedCollapsed.value = collapsed;
+    emit('update:sidebarMixedCollapsed', collapsed);
+  }
+
+  function handleSidebarEnter() {
+    if (mode.hasRail.value) {
+      clearDualExtraCloseTimer();
+      return;
+    }
+    if (!props.sidebarExpandOnHover || !sidebarCollapsed.value) return;
+    clearSidebarHoverTimer();
+    sidebarHoverTimer = setTimeout(() => {
+      sidebarHoverExpanded.value = true;
+      sidebarHoverTimer = undefined;
+    }, 80);
+  }
+
+  function handleSidebarLeave() {
+    if (mode.hasRail.value && !sidebarExtraFixed.value) {
+      scheduleDualExtraClose();
+      return;
+    }
+    clearSidebarHoverTimer();
+    sidebarHoverExpanded.value = false;
+  }
+
+  function handleRailMenuEnter(menu: FrameworkMenu) {
+    clearDualExtraCloseTimer();
+    if (sidebarExtraFixed.value || !menu.children?.length) return;
+
+    if (mode.isHeaderMixedNav.value) {
+      activeRailMenuPath.value = menu.path;
+    } else {
+      activeTopMenuPath.value = menu.path;
+    }
+    dualExtraOpen.value = true;
+  }
+
+  function scheduleDualExtraClose() {
+    if (sidebarExtraFixed.value) return;
+    clearDualExtraCloseTimer();
+    dualExtraCloseTimer = setTimeout(() => {
+      dualExtraOpen.value = false;
+      restoreActiveMenuContext();
+      dualExtraCloseTimer = undefined;
+    }, 140);
+  }
+
+  function resetTransientNavigation() {
+    mobileMenuOpen.value = false;
+    sidebarHoverExpanded.value = false;
+    dualExtraOpen.value = sidebarExtraFixed.value;
+    clearSidebarHoverTimer();
+    clearDualExtraCloseTimer();
+  }
+
+  watch(
+    [resolvedMenus, activeMenuPath, mode.isHeaderMixedNav],
+    () => {
+      const topMenu = findTopMenuByPath(
+        resolvedMenus.value,
+        activeMenuPath.value,
+      );
+      activeTopMenuPath.value =
+        topMenu?.path ?? resolvedMenus.value[0]?.path ?? '';
+      if (topMenu && activeMenuPath.value !== topMenu.path) {
+        lastActiveMenuByTop.set(topMenu.path, activeMenuPath.value);
+      }
+
+      if (mode.isHeaderMixedNav.value) {
+        const railMenu = findTopMenuByPath(
+          topMenu?.children ?? [],
+          activeMenuPath.value,
+        );
+        activeRailMenuPath.value =
+          railMenu?.path ?? topMenu?.children?.[0]?.path ?? '';
+      }
+    },
+    { immediate: true },
+  );
+
+  watch(
+    mode.resolvedIsMobile,
+    () => {
+      mobileMenuOpen.value = false;
+    },
+    { immediate: true },
+  );
+  watch(
+    () => props.sidebarCollapsed,
+    (value) => (sidebarCollapsed.value = value),
+  );
+  watch(
+    () => props.sidebarExtraCollapsed,
+    (value) => (sidebarExtraCollapsed.value = value),
+  );
+  watch(
+    () => props.sidebarExtraFixed,
+    (value) => {
+      sidebarExtraFixed.value = value;
+      if (value) dualExtraOpen.value = true;
+    },
+  );
+  watch(
+    () => props.sidebarMixedCollapsed,
+    (value) => (sidebarMixedCollapsed.value = value),
+  );
+
+  onBeforeUnmount(() => {
+    clearSidebarHoverTimer();
+    clearDualExtraCloseTimer();
+  });
+
+  return {
+    activeMenuPath,
+    activeTopMenuPath,
+    currentTopMenu,
+    desktopSidebarWidth,
+    dualExtraFloating,
+    dualExtraVisible,
+    extraSidebarTitle,
+    handleMenuSelect,
+    handleMixedCollapsedUpdate,
+    handleRailMenuEnter,
+    handleRailSelect,
+    handleSidebarEnter,
+    handleSidebarLeave,
+    handleTopMenuSelect,
+    headerMenus,
+    headerSidebarWidth,
+    mobileMenuOpen,
+    railMenus,
+    resetTransientNavigation,
+    resolvedMenus,
+    resolvedRailActivePath,
+    scheduleDualExtraClose,
+    shouldRenderSidebar,
+    sidebarCollapsed,
+    sidebarExtraCollapsed,
+    sidebarExtraFixed,
+    sidebarHoverExpanded,
+    sidebarMenus,
+    sidebarMixedCollapsed,
+    sidebarVisualCollapsed,
+    toggleExtraFixed,
+    toggleExtraMenu,
+    toggleMenu,
+  };
+}

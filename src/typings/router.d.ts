@@ -1,0 +1,37 @@
+import 'vue-router';
+
+declare module 'vue-router' {
+  /** 框架扩展的路由元数据。 */
+  interface RouteMeta {
+    /** 路由标题。 */
+    title?: string;
+    /** 菜单和标签图标。 */
+    icon?: string;
+    /** 菜单徽标。 */
+    badge?: number | string;
+    /** 菜单排序。 */
+    order?: number;
+    /** 外部链接地址。 */
+    href?: string;
+    /** 外部链接是否在新窗口打开。 */
+    openInNewWindow?: boolean;
+    /** 是否从菜单隐藏。 */
+    isHide?: boolean;
+    /** 是否从标签栏隐藏。 */
+    isHideTab?: boolean;
+    /** 是否启用页面缓存。 */
+    keepAlive?: boolean;
+    /** 是否为不可关闭的常驻标签。 */
+    fixedTab?: boolean;
+    /** 面包屑是否隐藏该级。 */
+    hideInBreadcrumb?: boolean;
+    /** 菜单是否隐藏子级。 */
+    hideChildrenInMenu?: boolean;
+    /** 激活菜单路径。 */
+    activePath?: string;
+    /** 可访问角色。 */
+    roles?: string[];
+    /** 是否必须存在有效登录会话。 */
+    requiresAuth?: boolean;
+  }
+}
