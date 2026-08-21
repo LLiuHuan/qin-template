@@ -110,7 +110,10 @@ export function useTabbarNavigation(options: UseTabbarNavigationOptions) {
   }
 
   function removeInvalidTabs() {
-    for (const tab of [...tabs.value]) {
+    // 倒序删除，避免响应式数组收缩后跳过相邻的无效页签。
+    for (let index = tabs.value.length - 1; index >= 0; index -= 1) {
+      const tab = tabs.value[index];
+      if (!tab) continue;
       if (!tab.key) {
         tabbarStore.removeTab(tab.key, true);
         continue;
@@ -167,7 +170,12 @@ export function useTabbarNavigation(options: UseTabbarNavigationOptions) {
   }
 
   function resolveTitle(title: unknown, fallback: unknown) {
-    const rawTitle = String(title ?? fallback ?? $t('common.untitledPage'));
+    // 路由元数据可能来自后端，非原始值不能直接 String 化，否则会显示 [object Object]。
+    const candidate = title ?? fallback;
+    const rawTitle =
+      typeof candidate === 'string' || typeof candidate === 'number'
+        ? String(candidate)
+        : $t('common.untitledPage');
     return $te(rawTitle) ? $t(rawTitle) : rawTitle;
   }
 

@@ -44,7 +44,8 @@ const ThemeDefaults = {
 };
 
 type ThemeModeType = (typeof ThemeModeOptions)[keyof typeof ThemeModeOptions];
-type ThemeColorType = (typeof ThemeColorPresets)[number]['value'];
+/** 允许内置色之外的标准十六进制颜色，供颜色选择器写入自定义主题色。 */
+type ThemeColorType = `#${string}`;
 type ThemeType = typeof ThemeDefaults;
 
 export { ThemeColorPresets, ThemeDefaults, ThemeModeOptions };

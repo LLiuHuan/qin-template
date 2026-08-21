@@ -71,7 +71,7 @@ const logoText = computed(() => props.text?.trim() || 'Qin Admin');
   <div :class="theme" class="flex h-full items-center text-lg">
     <RouterLink
       :class="[$attrs.class, collapsed ? 'justify-center px-0' : 'gap-2 px-3']"
-      :to="href"
+      :to="href ?? '/'"
       class="flex h-full items-center overflow-hidden text-lg leading-normal transition-all duration-300"
     >
       <QinAvatar

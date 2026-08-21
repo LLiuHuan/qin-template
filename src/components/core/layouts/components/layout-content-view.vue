@@ -60,7 +60,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="relative min-h-full">
+  <div class="page-route-container relative min-h-full">
     <Transition name="page-loading">
       <div
         v-if="showLoading"
@@ -82,8 +82,9 @@ onBeforeUnmount(() => {
 
     <Transition
       v-if="transitionEnable"
-      mode="out-in"
-      :name="`page-${transitionName}`"
+      appear
+      :leave-active-class="`${transitionName}-leave-active page-route-leave-active`"
+      :name="transitionName"
     >
       <KeepAlive v-if="keepAlive" :max="20">
         <component :is="component" :key="componentKey" />

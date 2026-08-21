@@ -20,8 +20,6 @@ const LayoutDefaults = {
   isMobile: false,
   /** 布局方式 */
   layout: LayoutOptions.Left as LayoutOptionsType,
-  /** 全局层级基准 */
-  zIndex: 200,
 };
 
 type LayoutOptionsType = (typeof LayoutOptions)[keyof typeof LayoutOptions];

@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 
 import { useSettingStore } from '@/store/modules/setting';
+import { Kbd, KbdGroup } from '@/components/ui/kbd';
 import { Switch } from '@/components/ui/switch';
 import { $t } from '@/locales';
 import SettingItem from './setting-item.vue';
@@ -52,14 +53,10 @@ const shortcutItems = computed(() => [
       :disabled="!preferences.shortcutKeys.enable"
       :label="item.label"
     >
-      <div class="flex items-center gap-1">
-        <kbd
-          v-for="key in item.keys"
-          :key="key"
-          class="border-border bg-muted min-w-6 rounded border px-1.5 py-0.5 text-center text-[11px] shadow-xs"
-        >
-          {{ key }}
-        </kbd>
+      <div class="flex items-center gap-2">
+        <KbdGroup>
+          <Kbd v-for="key in item.keys" :key="key">{{ key }}</Kbd>
+        </KbdGroup>
         <Switch
           v-model="preferences.shortcutKeys[item.key]"
           :disabled="!preferences.shortcutKeys.enable"

@@ -6,6 +6,7 @@ import type { FrameworkMenu } from '../menu';
 import type { FrameworkNotification } from './layout-notification';
 import { QinIcon } from '@/components/core/base';
 import { Button } from '@/components/ui/button';
+import { Kbd, KbdGroup } from '@/components/ui/kbd';
 import { $t } from '@/locales';
 import LayoutGlobalSearch from './layout-global-search.vue';
 import LayoutHeaderActionButton from './layout-header-action-button.vue';
@@ -27,12 +28,15 @@ withDefaults(
     showLanguageToggle?: boolean;
     showLockScreen?: boolean;
     showNotification?: boolean;
+    showPreferences?: boolean;
     showRefresh?: boolean;
     showThemeToggle?: boolean;
     showTimezone?: boolean;
     timezone?: string;
+    userAccount?: string;
     userAvatar?: string;
     userDescription?: string;
+    userEmail?: string;
     userName?: string;
   }>(),
   {
@@ -46,12 +50,15 @@ withDefaults(
     showLanguageToggle: true,
     showLockScreen: true,
     showNotification: true,
+    showPreferences: false,
     showRefresh: true,
     showThemeToggle: true,
     showTimezone: true,
     timezone: 'Asia/Shanghai',
+    userAccount: undefined,
     userAvatar: undefined,
     userDescription: undefined,
+    userEmail: undefined,
     userName: undefined,
   },
 );
@@ -63,6 +70,7 @@ const emit = defineEmits<{
   menuSelect: [path: string];
   notificationSelect: [notification: FrameworkNotification];
   notificationsRead: [];
+  preferences: [];
   refresh: [];
   themeToggle: [event: MouseEvent];
   timezoneChange: [timezone: string];
@@ -87,7 +95,7 @@ const timezoneOptions = computed(() => [
     <Button
       v-if="showGlobalSearch"
       :aria-label="$t('header.globalSearch')"
-      class="border-border bg-background text-muted-foreground hover:text-foreground mr-1 hidden h-8 w-36 justify-between rounded-lg border px-2.5 font-normal shadow-none xl:flex"
+      class="border-header-border bg-header text-header-muted-foreground hover:bg-header-accent hover:text-header-foreground dark:bg-header dark:hover:bg-header-accent mr-1 hidden h-8 w-36 justify-between rounded-lg border px-2.5 font-normal shadow-none xl:flex"
       variant="outline"
       @click="searchOpen = true"
     >
@@ -95,7 +103,10 @@ const timezoneOptions = computed(() => [
         <QinIcon class="size-4" icon="lucide:search" />
         {{ $t('header.search') }}
       </span>
-      <kbd class="bg-muted rounded px-1.5 py-0.5 text-[10px]">⌘ K</kbd>
+      <KbdGroup>
+        <Kbd>⌘</Kbd>
+        <Kbd>K</Kbd>
+      </KbdGroup>
     </Button>
     <span v-if="showGlobalSearch" class="xl:hidden">
       <LayoutHeaderActionButton
@@ -148,13 +159,12 @@ const timezoneOptions = computed(() => [
         @select="emit('notificationSelect', $event)"
       />
     </span>
-    <span v-if="showLockScreen" class="hidden sm:inline-flex">
-      <LayoutHeaderActionButton
-        icon="lucide:lock-keyhole"
-        :label="$t('header.lockScreen')"
-        @click="emit('lock')"
-      />
-    </span>
+    <LayoutHeaderActionButton
+      v-if="showPreferences"
+      icon="lucide:settings"
+      :label="$t('preferences.open')"
+      @click="emit('preferences')"
+    />
     <LayoutHeaderActionButton
       v-if="showThemeToggle"
       :icon="dark ? 'lucide:sun' : 'lucide:moon'"
@@ -163,9 +173,13 @@ const timezoneOptions = computed(() => [
     />
     <LayoutUserMenu
       v-if="userName"
+      :account="userAccount"
       :avatar="userAvatar"
       :description="userDescription"
+      :email="userEmail"
       :name="userName"
+      :show-lock="showLockScreen"
+      @lock="emit('lock')"
       @logout="emit('logout')"
     />
   </div>

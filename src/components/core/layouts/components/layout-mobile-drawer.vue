@@ -57,7 +57,7 @@ function handleOpenChange(value: boolean) {
     <SheetContent
       :close-label="$t('common.close')"
       :class="theme"
-      :style="{ width: `${width}px` }"
+      :style="{ width: `min(${width}px, calc(100vw - 24px))` }"
       class="bg-sidebar gap-0 p-0 sm:max-w-none"
       side="left"
     >

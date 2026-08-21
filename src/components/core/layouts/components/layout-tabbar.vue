@@ -98,13 +98,22 @@ function refreshCurrent() {
 
 function handleWheel(event: WheelEvent) {
   if (!props.wheelable || !scrollElement.value) return;
+  const element = scrollElement.value;
+  if (element.scrollWidth <= element.clientWidth) return;
   const delta =
     Math.abs(event.deltaX) > Math.abs(event.deltaY)
       ? event.deltaX
       : event.deltaY;
   if (!delta) return;
   event.preventDefault();
-  scrollElement.value.scrollLeft += delta;
+  event.stopPropagation();
+  element.scrollLeft = Math.max(
+    0,
+    Math.min(
+      element.scrollLeft + delta,
+      element.scrollWidth - element.clientWidth,
+    ),
+  );
 }
 
 function setTabElement(element: unknown, tab: FrameworkTab) {
@@ -154,14 +163,14 @@ async function scrollActiveIntoView() {
   <div
     :style="{ height: `${height}px` }"
     :class="styleType === 'card' ? 'items-center' : 'items-end'"
-    class="qin-layout-tabbar bg-header relative z-20 flex shrink-0"
+    class="qin-layout-tabbar border-tabbar-border bg-tabbar text-tabbar-foreground relative z-20 flex shrink-0 overflow-hidden border-b"
   >
     <div
       ref="scrollElement"
       :class="
         styleType === 'card' ? 'h-full items-center py-1' : 'items-end pt-1.5'
       "
-      class="flex min-w-0 flex-1 scrollbar-none gap-0 overflow-x-auto pr-1.5"
+      class="qin-layout-tabbar-scroll flex min-h-0 min-w-0 flex-1 gap-0 overflow-x-auto overflow-y-hidden pr-1.5"
       role="tablist"
       :aria-label="$t('tabbar.tablist')"
       @wheel="handleWheel"
@@ -195,7 +204,7 @@ async function scrollActiveIntoView() {
       <Button
         v-if="showRefresh"
         :aria-label="$t('tabbar.refreshCurrent')"
-        class="text-muted-foreground hover:text-foreground size-7 rounded-md max-sm:hidden"
+        class="text-tabbar-muted-foreground hover:bg-tabbar-accent hover:text-tabbar-foreground dark:hover:bg-tabbar-accent size-7 rounded-md max-sm:hidden"
         size="icon"
         :title="$t('tabbar.refreshCurrent')"
         variant="ghost"
@@ -208,7 +217,7 @@ async function scrollActiveIntoView() {
         :aria-label="
           maximized ? $t('tabbar.unmaximize') : $t('tabbar.maximize')
         "
-        class="text-muted-foreground hover:text-foreground size-7 rounded-md max-sm:hidden"
+        class="text-tabbar-muted-foreground hover:bg-tabbar-accent hover:text-tabbar-foreground dark:hover:bg-tabbar-accent size-7 rounded-md max-sm:hidden"
         size="icon"
         :title="maximized ? $t('tabbar.unmaximize') : $t('tabbar.maximize')"
         variant="ghost"
@@ -224,7 +233,7 @@ async function scrollActiveIntoView() {
         <DropdownMenuTrigger as-child>
           <Button
             :aria-label="$t('tabbar.actions')"
-            class="text-muted-foreground hover:text-foreground size-7 rounded-md"
+            class="text-tabbar-muted-foreground hover:bg-tabbar-accent hover:text-tabbar-foreground dark:hover:bg-tabbar-accent size-7 rounded-md"
             size="icon"
             :title="$t('tabbar.actions')"
             variant="ghost"
@@ -280,6 +289,17 @@ async function scrollActiveIntoView() {
 </template>
 
 <style>
+.qin-layout-tabbar-scroll {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.qin-layout-tabbar-scroll::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
 .tab-sortable-ghost {
   opacity: 0.35;
 }

@@ -1,13 +1,11 @@
 import type { RouteRecordRaw } from 'vue-router';
 
-const dashboardPage = () => import('@/views/dashboard/index.vue');
-
 /** 仅在框架开发阶段启用，用于覆盖多级菜单和布局交互。 */
 export const dashboardExampleChildren: RouteRecordRaw[] = [
   {
     path: 'analysis',
     name: 'DashboardAnalysis',
-    component: dashboardPage,
+    component: () => import('@/views/dashboard/analysis/index.vue'),
     meta: {
       title: 'route.dashboardAnalysis',
       icon: 'lucide:chart-no-axes-combined',
@@ -18,7 +16,7 @@ export const dashboardExampleChildren: RouteRecordRaw[] = [
   {
     path: 'monitor',
     name: 'DashboardMonitor',
-    component: dashboardPage,
+    component: () => import('@/views/dashboard/monitor/index.vue'),
     meta: {
       title: 'route.dashboardMonitor',
       icon: 'lucide:monitor-dot',
@@ -46,13 +44,13 @@ export const exampleRoutes: RouteRecordRaw[] = [
       {
         path: 'user',
         name: 'SystemUser',
-        component: dashboardPage,
+        component: () => import('@/views/system/user/index.vue'),
         meta: { title: 'route.user', icon: 'lucide:users', order: 1 },
       },
       {
         path: 'role',
         name: 'SystemRole',
-        component: dashboardPage,
+        component: () => import('@/views/system/role/index.vue'),
         meta: {
           title: 'route.role',
           icon: 'lucide:user-round-cog',
@@ -73,13 +71,15 @@ export const exampleRoutes: RouteRecordRaw[] = [
           {
             path: 'department',
             name: 'SystemDepartment',
-            component: dashboardPage,
+            component: () =>
+              import('@/views/system/organization/department/index.vue'),
             meta: { title: 'route.organizationDepartment', order: 1 },
           },
           {
             path: 'position',
             name: 'SystemPosition',
-            component: dashboardPage,
+            component: () =>
+              import('@/views/system/organization/position/index.vue'),
             meta: { title: 'route.organizationPosition', order: 2 },
           },
         ],
@@ -87,7 +87,7 @@ export const exampleRoutes: RouteRecordRaw[] = [
       {
         path: 'hidden',
         name: 'SystemHidden',
-        component: dashboardPage,
+        component: () => import('@/views/dashboard/index.vue'),
         meta: { title: 'Hidden menu', isHide: true },
       },
     ],
@@ -105,19 +105,19 @@ export const exampleRoutes: RouteRecordRaw[] = [
       {
         path: 'form',
         name: 'FeatureForm',
-        component: dashboardPage,
+        component: () => import('@/views/features/form/index.vue'),
         meta: { title: 'route.featureForm', icon: 'lucide:rows-3', order: 1 },
       },
       {
         path: 'table',
         name: 'FeatureTable',
-        component: dashboardPage,
+        component: () => import('@/views/features/table/index.vue'),
         meta: { title: 'route.featureTable', icon: 'lucide:table-2', order: 2 },
       },
       {
         path: 'feedback',
         name: 'FeatureFeedback',
-        component: dashboardPage,
+        component: () => import('@/views/features/feedback/index.vue'),
         meta: {
           title: 'route.featureFeedback',
           icon: 'lucide:message-square',
@@ -129,7 +129,7 @@ export const exampleRoutes: RouteRecordRaw[] = [
   {
     path: '/resources/vben',
     name: 'VbenResource',
-    component: dashboardPage,
+    component: () => import('@/views/dashboard/index.vue'),
     meta: {
       title: 'route.vbenResource',
       href: 'https://doc.vben.pro',

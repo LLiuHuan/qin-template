@@ -1,4 +1,5 @@
 import { ref } from 'vue';
+import { useEventListener } from '@vueuse/core';
 
 interface DragOptions {
   max: number;
@@ -26,7 +27,8 @@ export function useSidebarDrag() {
     const { min, max } = options;
     const { dragBar, target } = elements;
 
-    if (isDragging.value || !dragBar || !target) return;
+    // 只响应主指针，避免右键或辅助鼠标键误触发侧栏调整。
+    if (event.button !== 0 || isDragging.value || !dragBar || !target) return;
 
     event.preventDefault();
     event.stopPropagation();
@@ -73,12 +75,11 @@ export function useSidebarDrag() {
       if (isOutOfMin) currentWidth = min;
       if (isOutOfMax) currentWidth = max;
 
-      const newLeft = startLeft + (currentWidth - startWidth);
-
       if (dragOverlay)
         dragOverlay.style.cursor = isOutOfBounds ? 'not-allowed' : 'col-resize';
 
-      dragBar.style.left = `${newLeft}px`;
+      // 拖动过程中只移动拖拽条，避免侧栏实时改宽导致 Header 和内容反复重排。
+      dragBar.style.left = `${startLeft + (currentWidth - startWidth)}px`;
 
       if (isOutOfBounds) {
         dragBar.classList.add('bg-primary/30');
@@ -113,22 +114,20 @@ export function useSidebarDrag() {
       if (keyboardEvent.key === 'Escape') endDrag();
     };
 
-    document.addEventListener('pointermove', onPointerMove);
-    document.addEventListener('pointerup', onPointerUp);
-    document.addEventListener('pointercancel', endDrag);
-    document.addEventListener('keydown', onKeyDown);
+    const stopListeners = [
+      useEventListener(document, 'pointermove', onPointerMove),
+      useEventListener(document, 'pointerup', onPointerUp),
+      useEventListener(document, 'pointercancel', endDrag),
+      useEventListener(document, 'keydown', onKeyDown),
+    ];
 
     cleanup = () => {
       if (!cleanup) return;
 
-      document.removeEventListener('pointermove', onPointerMove);
-      document.removeEventListener('pointerup', onPointerUp);
-      document.removeEventListener('pointercancel', endDrag);
-      document.removeEventListener('keydown', onKeyDown);
+      stopListeners.forEach((stop) => stop());
 
       if (dragBar) {
         dragBar.style.transition = dragBarTransition;
-        dragBar.style.left = '';
         dragBar.classList.remove('bg-primary', 'bg-primary/30');
       }
 

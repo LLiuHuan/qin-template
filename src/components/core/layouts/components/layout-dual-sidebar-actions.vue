@@ -20,7 +20,7 @@ const emit = defineEmits<{ toggleCollapse: []; toggleFixed: [] }>();
     :aria-label="
       collapsed ? $t('layout.expandSubmenu') : $t('layout.collapseSubmenu')
     "
-    class="bg-muted text-foreground/60 hover:bg-accent-hover hover:text-foreground mr-auto size-6 rounded-sm focus-visible:border-transparent focus-visible:ring-0"
+    class="bg-muted text-foreground/60 hover:bg-accent-hover hover:text-foreground mr-auto size-6 rounded-sm"
     size="icon"
     :title="
       collapsed ? $t('layout.expandSubmenu') : $t('layout.collapseSubmenu')
@@ -36,7 +36,7 @@ const emit = defineEmits<{ toggleCollapse: []; toggleFixed: [] }>();
   <Button
     v-if="showFixed && !collapsed"
     :aria-label="fixed ? $t('layout.unpinSubmenu') : $t('layout.pinSubmenu')"
-    class="bg-muted text-foreground/60 hover:bg-accent-hover hover:text-foreground size-6 rounded-sm focus-visible:border-transparent focus-visible:ring-0"
+    class="bg-muted text-foreground/60 hover:bg-accent-hover hover:text-foreground size-6 rounded-sm"
     size="icon"
     :title="fixed ? $t('layout.unpinSubmenu') : $t('layout.pinSubmenu')"
     variant="ghost"

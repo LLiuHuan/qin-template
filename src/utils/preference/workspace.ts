@@ -29,22 +29,35 @@ const TabbarDefaults = {
 
 /** 框架全局工具配置。 */
 const WidgetDefaults = {
+  /** 是否显示全屏按钮。 */
   fullscreen: true,
+  /** 是否显示全局搜索。 */
   globalSearch: true,
+  /** 是否显示语言切换。 */
   languageToggle: true,
+  /** 是否显示锁屏入口。 */
   lockScreen: true,
+  /** 是否显示通知入口。 */
   notification: true,
+  /** 是否显示页面刷新按钮。 */
   refresh: true,
+  /** 是否显示侧栏折叠按钮。 */
   sidebarToggle: true,
+  /** 是否显示明暗主题切换。 */
   themeToggle: true,
+  /** 是否显示时区入口。 */
   timezone: true,
 };
 
 /** 版权区配置。 */
 const CopyrightDefaults = {
+  /** 版权主体名称。 */
   companyName: 'Qin Admin',
+  /** 版权年份。 */
   date: '2026',
+  /** 是否显示版权信息。 */
   enable: true,
+  /** 是否在偏好设置中显示版权配置。 */
   settingShow: true,
 };
 

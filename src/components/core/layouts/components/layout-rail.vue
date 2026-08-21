@@ -2,7 +2,7 @@
 import { computed } from 'vue';
 
 import type { FrameworkMenu } from '../menu';
-import type { ThemeModeType } from '@/utils/preference';
+import type { NavigationStyleType, ThemeModeType } from '@/utils/preference';
 import { QinIcon } from '@/components/core/base';
 import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
@@ -39,6 +39,8 @@ interface Props {
   collapseWidth?: number;
   /** 是否显示底部折叠按钮。 */
   showCollapseButton?: boolean;
+  /** 一级菜单项的视觉风格。 */
+  styleType?: NavigationStyleType;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -55,6 +57,7 @@ const props = withDefaults(defineProps<Props>(), {
   collapsed: false,
   collapseWidth: 60,
   showCollapseButton: true,
+  styleType: 'rounded',
 });
 
 const emit = defineEmits<{
@@ -87,7 +90,7 @@ const resolvedLogoSrc = computed(() =>
     <div
       v-if="showLogo"
       :style="{ height: `${logoHeight}px` }"
-      class="flex shrink-0 items-center justify-center"
+      class="qin-layout-sidebar-logo flex shrink-0 items-center justify-center"
     >
       <slot name="logo">
         <Avatar
@@ -111,8 +114,11 @@ const resolvedLogoSrc = computed(() =>
     <TooltipProvider :delay-duration="160">
       <nav
         :aria-label="$t('layout.primaryMenu')"
-        :class="{ 'pb-12': showCollapseButton }"
-        class="min-h-0 flex-1 [scrollbar-width:thin] overflow-y-auto overscroll-contain px-2 py-2"
+        :class="[
+          { 'pb-12': showCollapseButton },
+          styleType === 'plain' ? 'px-0' : 'px-2',
+        ]"
+        class="min-h-0 flex-1 [scrollbar-width:thin] overflow-y-auto overscroll-contain py-2"
       >
         <ul class="space-y-1">
           <li v-for="menu in menus" :key="menu.key ?? menu.path">
@@ -126,8 +132,9 @@ const resolvedLogoSrc = computed(() =>
                       ? 'bg-sidebar-primary/10 text-sidebar-primary'
                       : 'text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
                     showLabel ? 'h-14 gap-1' : 'h-11',
+                    styleType === 'plain' ? 'rounded-none' : 'rounded-lg',
                   ]"
-                  class="group relative flex w-full flex-col items-center justify-center rounded-lg px-1 transition-[color,background-color,transform,box-shadow] duration-150 ease-out active:scale-95"
+                  class="group relative flex w-full cursor-pointer flex-col items-center justify-center px-1 transition-[color,background-color,transform,box-shadow] duration-150 ease-out active:scale-95"
                   type="button"
                   @click="emit('select', menu)"
                   @mouseenter="emit('menuEnter', menu)"
@@ -172,7 +179,7 @@ const resolvedLogoSrc = computed(() =>
           ? $t('layout.expandPrimaryMenu')
           : $t('layout.collapsePrimaryMenu')
       "
-      class="bg-sidebar-accent/70 text-sidebar-foreground/60 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground absolute bottom-2 left-1/2 size-6 -translate-x-1/2 rounded-sm focus-visible:border-transparent focus-visible:ring-0"
+      class="bg-sidebar-accent/70 text-sidebar-foreground/60 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground absolute bottom-2 left-1/2 size-6 -translate-x-1/2 rounded-sm"
       size="icon"
       :title="
         collapsed

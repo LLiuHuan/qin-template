@@ -27,7 +27,10 @@ export function setupBeforeEachGuard(router: Router): void {
       };
     }
 
-    if (authEnabled && to.name === 'Login' && sessionStore.isAuthenticated) {
+    const guestOnly = to.matched.some(
+      (record) => record.meta.guestOnly === true,
+    );
+    if (authEnabled && guestOnly && sessionStore.isAuthenticated) {
       return { path: '/dashboard/overview', replace: true };
     }
     return true;

@@ -18,6 +18,17 @@ type StorageItem<T> = {
   expiry?: number;
 };
 
+/** 安全枚举 Storage 中的键，兼容隐私模式和禁用存储的浏览器环境。 */
+function getStorageKeys(storage: Storage): string[] {
+  try {
+    return Array.from({ length: storage.length }, (_, index) =>
+      storage.key(index),
+    ).filter((key): key is string => key !== null);
+  } catch {
+    return [];
+  }
+}
+
 function getWebStorage(type: WebStorageType) {
   if (typeof globalThis === 'undefined' || !globalThis.window) {
     return null;
@@ -81,23 +92,18 @@ export function createStorage<T extends object>(
     `${storagePrefix}${String(key)}`;
 
   /** 获取当前前缀下所有纯净 key（去除前缀） */
-  const rawKeys = () => {
+  const rawKeys = (): string[] => {
     if (!stg) return [];
-    try {
-      const allKeys = Array.from({ length: stg.length }, (_, i) =>
-        stg.key(i),
-      ).filter(Boolean) as string[];
-      return allKeys
-        .filter((key) => key.startsWith(storagePrefix))
-        .map((key) => key.slice(storagePrefix.length));
-    } catch {
-      return [];
-    }
+    return getStorageKeys(stg)
+      .filter((key) => key.startsWith(storagePrefix))
+      .map((key) => key.slice(storagePrefix.length));
   };
 
-  const keys = () => {
-    return rawKeys() as Array<keyof T>;
-  };
+  /*
+   * 同一命名空间还包含 Pinia 和锁屏等框架缓存，运行时无法保证每个键都属于
+   * T，因此这里返回 string[]，避免把未知键错误断言成 keyof T。
+   */
+  const keys = (): string[] => rawKeys();
 
   /** 清理当前前缀下所有过期项 */
   const clearExpiredItems = () => {
@@ -176,7 +182,11 @@ export function createStorage<T extends object>(
       if (typeof ttl === 'number' && ttl > 0) {
         data.expiry = Date.now() + ttl;
       }
-      writeStorageValue(stg, fullKey, JSON.stringify(data));
+      try {
+        writeStorageValue(stg, fullKey, JSON.stringify(data));
+      } catch {
+        // 循环引用、BigInt 等不可序列化值不应影响调用方继续运行。
+      }
     },
 
     /** 获取存储，自动校验过期、容错解析、清理脏数据 */
@@ -224,7 +234,7 @@ export function createStorage<T extends object>(
     clear() {
       if (!stg) return;
       // 仅清空当前前缀数据，不全局清空
-      keys().forEach((key) => removeStorageValue(stg, withPrefix(key)));
+      rawKeys().forEach((key) => removeStorageValue(stg, withPrefix(key)));
     },
 
     /** 获取当前前缀下所有存储 key（已去除前缀） */
@@ -303,21 +313,28 @@ export const sessionStg = createStorage<SessionStorageSchema>(
 );
 
 /** 清理旧版未纳入命名空间的已知缓存。 */
-function clearLegacyApplicationStorage() {
+function clearLegacyApplicationStorage(): void {
   const legacyKeys = [
     'setting',
     'qin-content-directional-padding-v1',
     'qin-sidebar-hover-popup-v1',
   ];
-  for (const key of Object.keys(localStorage)) {
-    if (
-      legacyKeys.includes(key) ||
-      /^\d+(?:\.\d+)*-(?:settingStore|tabbarStore)$/u.test(key)
-    ) {
-      localStorage.removeItem(key);
+  const localStorage = getWebStorage('local');
+  const sessionStorage = getWebStorage('session');
+
+  if (localStorage) {
+    for (const key of getStorageKeys(localStorage)) {
+      if (
+        legacyKeys.includes(key) ||
+        /^\d+(?:\.\d+)*-(?:settingStore|tabbarStore)$/u.test(key)
+      ) {
+        removeStorageValue(localStorage, key);
+      }
     }
   }
-  sessionStorage.removeItem('qin-admin:lock-screen');
+  if (sessionStorage) {
+    removeStorageValue(sessionStorage, 'qin-admin:lock-screen');
+  }
 }
 
 /**
@@ -344,9 +361,20 @@ export { storagePrefix } from './storage-config';
 export const piniaLocalStorage = {
   // StorageKeyManager 已生成完整命名空间键，此处不能再次拼接前缀。
   getItem(key: string) {
+    const storage = getWebStorage('local');
+    if (!storage) return null;
+    const value = readStorageValue(storage, key);
+    if (value === null) return null;
+
     try {
-      return getWebStorage('local')?.getItem(key) ?? null;
+      const state: unknown = JSON.parse(value);
+      if (typeof state !== 'object' || state === null || Array.isArray(state)) {
+        throw new TypeError('Pinia state must be an object');
+      }
+      return value;
     } catch {
+      // Pinia 状态必须是 JSON 对象；清理损坏项后使用 Store 默认状态启动。
+      removeStorageValue(storage, key);
       return null;
     }
   },

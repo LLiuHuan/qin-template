@@ -65,7 +65,7 @@ provide(menuContextKey, {
     />
 
     <nav v-else :aria-label="$t('layout.mainMenu')" class="w-full min-w-0">
-      <ul class="space-y-1 px-2">
+      <ul :class="styleType === 'plain' ? 'px-0' : 'px-2'" class="space-y-1">
         <QinMenuItem
           v-for="item in visibleMenus"
           :key="item.key ?? item.path"

@@ -74,12 +74,16 @@ function handleSelect(item: BackgroundBreadcrumbItem, index: number) {
   align-items: center;
   margin-right: 36px;
   padding: 0 8px 0 5px;
-  color: var(--muted-foreground);
+  color: var(--header-muted-foreground);
   font-size: 13px;
-  background: var(--accent);
+  background: var(--header-accent);
   transition:
     color 200ms ease,
     background-color 200ms ease;
+}
+
+.background-breadcrumb button:not(:disabled) {
+  cursor: pointer;
 }
 
 .background-breadcrumb button > span {
@@ -104,7 +108,7 @@ function handleSelect(item: BackgroundBreadcrumbItem, index: number) {
 
 .background-breadcrumb li:last-child button {
   padding-right: 15px;
-  color: var(--foreground);
+  color: var(--header-foreground);
   font-weight: 500;
   border-radius: 0 4px 4px 0;
 }
@@ -115,7 +119,7 @@ function handleSelect(item: BackgroundBreadcrumbItem, index: number) {
   top: 0;
   width: 0;
   height: 0;
-  border: 14px solid var(--accent);
+  border: 14px solid var(--header-accent);
   content: '';
   transition: border-color 200ms ease;
 }
@@ -129,7 +133,7 @@ function handleSelect(item: BackgroundBreadcrumbItem, index: number) {
 .background-breadcrumb button::after {
   left: 100%;
   border-color: transparent;
-  border-left-color: var(--accent);
+  border-left-color: var(--header-accent);
 }
 
 .background-breadcrumb li:first-child button::before,
@@ -138,17 +142,21 @@ function handleSelect(item: BackgroundBreadcrumbItem, index: number) {
 }
 
 .background-breadcrumb li:not(:last-child) button:not(:disabled):hover {
-  color: var(--foreground);
-  background: var(--accent-hover);
+  color: var(--header-foreground);
+  background: color-mix(in oklab, var(--header-accent) 82%, var(--primary));
 }
 
 .background-breadcrumb li:not(:last-child) button:not(:disabled):hover::before {
-  border-color: var(--accent-hover);
+  border-color: color-mix(in oklab, var(--header-accent) 82%, var(--primary));
   border-left-color: transparent;
 }
 
 .background-breadcrumb li:not(:last-child) button:not(:disabled):hover::after {
-  border-left-color: var(--accent-hover);
+  border-left-color: color-mix(
+    in oklab,
+    var(--header-accent) 82%,
+    var(--primary)
+  );
 }
 
 .breadcrumb-transition-enter-active {

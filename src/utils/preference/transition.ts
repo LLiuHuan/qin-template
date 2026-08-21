@@ -1,8 +1,8 @@
 const TransitionPresets = {
   Fade: 'fade',
   FadeDown: 'fade-down',
-  FadeScale: 'fade-scale',
   FadeSlide: 'fade-slide',
+  FadeUp: 'fade-up',
 } as const;
 
 /** 页面切换动画配置。 */
@@ -17,5 +17,11 @@ type TransitionPresetType =
   (typeof TransitionPresets)[keyof typeof TransitionPresets];
 type TransitionType = typeof TransitionDefaults;
 
-export { TransitionDefaults, TransitionPresets };
+function isTransitionPreset(value: unknown): value is TransitionPresetType {
+  return Object.values(TransitionPresets).includes(
+    value as TransitionPresetType,
+  );
+}
+
+export { isTransitionPreset, TransitionDefaults, TransitionPresets };
 export type { TransitionPresetType, TransitionType };

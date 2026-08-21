@@ -33,5 +33,7 @@ declare module 'vue-router' {
     roles?: string[];
     /** 是否必须存在有效登录会话。 */
     requiresAuth?: boolean;
+    /** 仅允许未登录用户访问，例如登录、注册和找回密码。 */
+    guestOnly?: boolean;
   }
 }

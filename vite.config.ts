@@ -1,7 +1,9 @@
 import { defineConfig, loadEnv } from 'vite';
 import vue from '@vitejs/plugin-vue';
+import vueDevTools from 'vite-plugin-vue-devtools';
 import tailwindcss from '@tailwindcss/vite';
 import packageJson from './package.json' with { type: 'json' };
+import { extraAppConfigPlugin } from './vite/plugins/extra-app-config';
 
 function readPort(value: string | undefined): number {
   const port = Number(value || 3006);
@@ -34,13 +36,20 @@ function readProxyTarget(value: string | undefined): string | undefined {
   return target;
 }
 
-export default ({ mode }: { mode: string }) => {
+export default ({
+  command,
+  mode,
+}: {
+  command: 'build' | 'serve';
+  mode: string;
+}) => {
   const root = process.cwd();
   const env = loadEnv(mode, root);
   const port = readPort(env.VITE_PORT);
   const base = readBaseUrl(env.VITE_BASE_URL);
   const proxyTarget = readProxyTarget(env.VITE_API_PROXY_URL);
   const version = env.VITE_VERSION?.trim() || packageJson.version;
+  const enableDevtools = command === 'serve' && env.VITE_DEVTOOLS === 'true';
 
   return defineConfig({
     define: {
@@ -49,7 +58,8 @@ export default ({ mode }: { mode: string }) => {
     base,
     server: {
       port,
-      strictPort: true,
+      // 端口被其他本地服务占用时自动尝试下一个可用端口，避免开发服务直接退出。
+      strictPort: false,
       // 未配置代理目标时完全省略 proxy，避免请求阶段才抛出无效 target。
       ...(proxyTarget
         ? {
@@ -65,10 +75,20 @@ export default ({ mode }: { mode: string }) => {
     resolve: {
       tsconfigPaths: true,
     },
-    plugins: [vue(), tailwindcss()],
+    plugins: [
+      extraAppConfigPlugin({
+        mode,
+        root,
+        version,
+      }),
+      vue(),
+      tailwindcss(),
+      enableDevtools ? vueDevTools() : undefined,
+    ],
     preview: {
       port,
-      strictPort: true,
+      // 预览服务与开发服务保持相同的端口避让策略。
+      strictPort: false,
     },
   });
 };

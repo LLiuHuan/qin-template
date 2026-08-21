@@ -27,8 +27,6 @@ function canAnimateThemeChange(): boolean {
 }
 
 /**
- * 使用 Art Design 风格的圆形扩散动画切换明暗主题。
- *
  * View Transition 不可用时直接更新状态；键盘触发按钮时没有有效点击坐标，
  * 此时从按钮中心开始扩散，保证鼠标和键盘操作都能得到自然反馈。
  */
@@ -73,7 +71,7 @@ export async function runThemeTransition(
 
   const transition = startViewTransition.call(document, async () => {
     updateTheme();
-    // 等待 Vue 和 Pinia 将主题 class、CSS 变量同步到文档后再生成新快照。
+    // 主题 class 已同步写入；这里只等待依赖 isDark 的少量 Vue 节点完成更新。
     await nextTick();
   });
   activeTransition = transition;

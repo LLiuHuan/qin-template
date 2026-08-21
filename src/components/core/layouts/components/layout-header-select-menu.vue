@@ -31,7 +31,7 @@ const emit = defineEmits<{ 'update:modelValue': [value: string] }>();
     <DropdownMenuTrigger as-child>
       <Button
         :aria-label="label"
-        class="text-muted-foreground hover:text-foreground rounded-lg"
+        class="text-header-muted-foreground hover:bg-header-accent hover:text-header-foreground dark:hover:bg-header-accent rounded-lg"
         size="icon"
         :title="label"
         variant="ghost"

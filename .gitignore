@@ -13,6 +13,8 @@ dist-ssr
 *.local
 *.tsbuildinfo
 .history/
+.playwright-cli/
+output/
 
 # Editor directories and files
 .vscode/*

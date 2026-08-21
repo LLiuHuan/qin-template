@@ -20,7 +20,7 @@ const storageConfig = {
   databaseName: `${storagePrefix.replace(/[^a-zA-Z0-9_-]/gu, '_')}cache`,
 } as const;
 
-function escapeRegExp(value: string) {
+export function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
 }
 
@@ -51,6 +51,11 @@ const localStorageSchema = {
   lastUserId: '',
   /** 响应式布局切换时暂存桌面端菜单类型 */
   responsiveMenuType: '',
+  /** 偏好设置浮动按钮的位置 */
+  preferencesFloatingButtonPosition: {
+    side: 'right' as 'left' | 'right',
+    top: 0,
+  },
 };
 
 const sessionStorageSchema = {
@@ -120,7 +125,7 @@ export function createVersionPattern(): RegExp {
  * 检查是否为当前版本的键
  */
 export function isCurrentVersionKey(key: string): boolean {
-  return key.startsWith(`${storagePrefix}${STORAGE_CONFIG.currentVersion}`);
+  return key.startsWith(`${storagePrefix}${STORAGE_CONFIG.currentVersion}-`);
 }
 
 /**

@@ -10,7 +10,27 @@
 
   --color-background-deep: var(--background-deep);
 
+  --color-overlay: var(--overlay);
+
   --color-header: var(--header);
+
+  --color-header-foreground: var(--header-foreground);
+
+  --color-header-muted-foreground: var(--header-muted-foreground);
+
+  --color-header-accent: var(--header-accent);
+
+  --color-header-border: var(--header-border);
+
+  --color-tabbar: var(--tabbar);
+
+  --color-tabbar-foreground: var(--tabbar-foreground);
+
+  --color-tabbar-muted-foreground: var(--tabbar-muted-foreground);
+
+  --color-tabbar-accent: var(--tabbar-accent);
+
+  --color-tabbar-border: var(--tabbar-border);
 
   --color-sidebar-deep: var(--sidebar-deep);
 
@@ -100,6 +120,9 @@
 
   --background: #ffffff;
 
+  /* 弹层统一使用轻遮罩，避免设置面板和确认弹窗显得过重。 */
+  --overlay: #0003;
+
   --foreground: #323251;
 
   --card: #ffffff;
@@ -165,16 +188,17 @@
   --sidebar-ring: #006be6;
 }
 
-.dark {
-  --background: #070707;
+html.dark {
+  /* Art Design 使用深色页面底 + 稍亮盒子底，避免所有区域糊成一片。 */
+  --background: #161618;
 
   --foreground: #e3e3e8;
 
-  --card: #110f0f;
+  --card: #161618;
 
   --card-foreground: #e3e3e8;
 
-  --popover: #17171c;
+  --popover: #161618;
 
   --popover-foreground: #e3e3e8;
 
@@ -190,15 +214,15 @@
 
   --muted-foreground: #8f8fa3;
 
-  --accent: #252530;
+  --accent: #202226;
 
-  --accent-hover: #393946;
+  --accent-hover: #252530;
 
   --accent-foreground: #e3e3e8;
 
   --destructive: oklch(0.704 0.191 22.216);
 
-  --border: rgb(255 255 255 / 8%);
+  --border: rgb(255 255 255 / 10%);
 
   --input: #393946;
 
@@ -214,7 +238,7 @@
 
   --chart-5: oklch(0.645 0.246 16.439);
 
-  --sidebar: #110f0f;
+  --sidebar: #161618;
 
   --sidebar-deep: #070707;
 
@@ -237,6 +261,7 @@
   * {
     @apply border-border outline-ring/50;
   }
+
   body {
     @apply bg-background text-foreground;
   }
@@ -257,14 +282,129 @@
 /* 框架补充语义变量：保持页面组件只依赖语义色，不直接绑定主题色值。 */
 :root {
   --background-deep: #fafbfc;
-  --header: var(--background-deep);
+  --header: #ffffff;
+  --header-foreground: var(--foreground);
+  --header-muted-foreground: #667085;
+  --header-accent: #f2f4f5;
+  --header-border: var(--border);
+  --tabbar: #ffffff;
+  --tabbar-foreground: var(--foreground);
+  --tabbar-muted-foreground: #667085;
+  --tabbar-accent: #f2f4f5;
+  --tabbar-border: var(--border);
   --primary-hover: color-mix(in oklab, var(--primary) 88%, black);
   --success: #10b981;
 }
 
-.dark {
+html.dark {
   --background-deep: #070707;
+  --header: #161618;
+  --header-foreground: #e3e3e8;
+  --header-muted-foreground: #a0a0b0;
+  --header-accent: #252530;
+  --header-border: rgb(255 255 255 / 10%);
+  --tabbar: #161618;
+  --tabbar-foreground: #e3e3e8;
+  --tabbar-muted-foreground: #a0a0b0;
+  --tabbar-accent: #252530;
+  --tabbar-border: rgb(255 255 255 / 10%);
   --primary-hover: color-mix(in oklab, var(--primary) 88%, white);
+}
+
+/*
+ * 认证页品牌区与锁屏页共用的主题网格背景。
+ * 背景只依赖语义主题色，切换自定义颜色时无需重绘图片资源。
+ */
+.qin-theme-grid-background {
+  --qin-theme-grid-line: color-mix(in srgb, var(--primary) 9%, transparent);
+  background:
+    radial-gradient(
+      ellipse at 5% 38%,
+      color-mix(in srgb, var(--primary) 17%, transparent) 0%,
+      transparent 58%
+    ),
+    radial-gradient(
+      ellipse at 96% 12%,
+      color-mix(in srgb, var(--primary) 10%, transparent) 0%,
+      transparent 50%
+    ),
+    linear-gradient(
+      145deg,
+      color-mix(in srgb, var(--primary) 5%, #f8fafc),
+      color-mix(in srgb, var(--primary) 3%, #edf2f7)
+    );
+}
+
+.qin-theme-grid-background::before {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  background-image:
+    linear-gradient(var(--qin-theme-grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--qin-theme-grid-line) 1px, transparent 1px);
+  background-size: 44px 44px;
+  mask-image: linear-gradient(145deg, black, transparent 78%);
+  pointer-events: none;
+  content: '';
+}
+
+html.dark .qin-theme-grid-background,
+.qin-theme-grid-background[data-dark='true'] {
+  --qin-theme-grid-line: rgb(255 255 255 / 2.8%);
+  background:
+    radial-gradient(
+      ellipse at 7% 40%,
+      color-mix(in srgb, var(--primary) 25%, transparent) 0%,
+      transparent 58%
+    ),
+    radial-gradient(
+      ellipse at 94% 14%,
+      color-mix(in srgb, var(--primary) 15%, transparent) 0%,
+      transparent 52%
+    ),
+    linear-gradient(
+      145deg,
+      color-mix(in srgb, var(--primary) 7%, #0a0e18),
+      #090d17
+    );
+}
+
+/*
+ * 半深色顶栏和侧栏只覆盖自身需要的侧栏语义色。
+ * 不在局部 `.dark` 上重设 --primary，确保菜单始终跟随用户选择的主题色。
+ */
+.qin-layout-header.dark,
+.qin-layout-sidebar.dark,
+.qin-layout-header-logo.dark {
+  --sidebar: #161618;
+  --sidebar-foreground: #e3e3e8;
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #252530;
+  --sidebar-accent-foreground: #e3e3e8;
+  --sidebar-border: rgb(255 255 255 / 10%);
+  --sidebar-ring: var(--primary);
+}
+
+/* 半深色 Header 使用自己的文字和交互色，避免继承浅色页面的前景色。 */
+.qin-layout-header.dark {
+  --header: #161618;
+  --header-foreground: #e3e3e8;
+  --header-muted-foreground: #a0a0b0;
+  --header-accent: #252530;
+  --header-border: rgb(255 255 255 / 10%);
+}
+
+/* 半深色 Header 中的亮色 Logo 分区必须主动恢复侧栏亮色变量。 */
+.qin-layout-header-logo.light {
+  --sidebar: #ffffff;
+  --sidebar-foreground: #323251;
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #f2f4f5;
+  --sidebar-accent-foreground: #323251;
+  --sidebar-border: rgb(0 0 0 / 8%);
+  --sidebar-ring: var(--primary);
 }
 
 /* 尊重系统的减少动态效果设置，保留状态变化但不强制播放位移动画。 */
@@ -308,8 +448,67 @@ html.simple-mode .qin-layout-tabbar-actions {
   background-color: transparent;
 }
 
+/* 简洁模式的水平菜单箭头与通栏底色连续，避免白色浮层破坏 Art Design 风格。 */
+html.simple-mode .qin-horizontal-menu-arrow {
+  background-color: var(--background-deep);
+}
+
 html.simple-mode .qin-layout-sidebar {
   box-shadow: none;
+}
+
+/*
+ * 简洁模式下品牌区与 Header 使用同一底色且不绘制右边界；侧栏顶部和菜单
+ * 内容仍保留边界，用于区分导航与业务内容。
+ */
+html.simple-mode [data-layout='top-left'] .qin-layout-sidebar-body {
+  border-right-color: transparent;
+  border-top: 1px solid var(--border);
+}
+
+html.simple-mode [data-layout='mix-top-left'] .qin-layout-sidebar,
+html.simple-mode [data-layout='mix-top-left-dual'] .qin-layout-sidebar {
+  border-top: 1px solid var(--border);
+}
+
+html.simple-mode [data-layout='top-left'] .qin-layout-sidebar-content {
+  border-right: 1px solid var(--border);
+}
+
+html.simple-mode [data-layout='top-left'] .qin-layout-sidebar-logo,
+html.simple-mode [data-layout='top-left'] .qin-layout-header-logo {
+  border-color: transparent;
+  border-right-width: 0;
+  background-color: var(--background-deep);
+}
+
+/*
+ * 水平菜单的激活文字与图标统一跟随实时主题色。
+ * 这里补充稳定选择器，避免 NavigationMenu 的 data-state 样式覆盖组件类。
+ */
+.qin-horizontal-menu-active,
+.qin-horizontal-menu-active svg {
+  color: var(--primary) !important;
+}
+
+.qin-horizontal-menu-active {
+  background-color: color-mix(
+    in oklab,
+    var(--primary) 10%,
+    transparent
+  ) !important;
+}
+
+/* 全局暗色顶栏与内容窗口使用同一底色；亮色下的半深色顶栏不受影响。 */
+html.dark .qin-layout-header {
+  border-color: var(--header-border);
+  background-color: var(--header);
+  color: var(--header-foreground);
+}
+
+/* 垂直和双列布局的品牌区域始终与所在菜单栏保持同一底色。 */
+html.dark .qin-layout-sidebar-logo {
+  background-color: var(--sidebar);
 }
 
 /*
@@ -339,13 +538,13 @@ html.simple-mode .qin-horizontal-menu-active svg {
 
 html.simple-mode.dark .qin-layout-tabbar,
 html.simple-mode.dark .qin-layout-footer {
-  color: var(--muted-foreground);
+  color: var(--tabbar-foreground);
 }
 
 html.simple-mode.dark .qin-layout-header {
   border-color: transparent;
   background-color: var(--background-deep);
-  color: var(--muted-foreground);
+  color: var(--header-foreground);
 }
 
 /*
@@ -358,6 +557,13 @@ html.theme-changing *::after {
   transition: none !important;
 }
 
+/* 颜色选择器拖动时禁用颜色补间，确保预览位置与指针保持同步。 */
+html.theme-color-previewing *,
+html.theme-color-previewing *::before,
+html.theme-color-previewing *::after {
+  transition: none !important;
+}
+
 /*
  * Art Design 风格的明暗主题切换：以触发按钮为圆心扩散新主题。
  * 深色主题使用旧快照反向收缩，可以让两种切换方向保持一致的空间反馈。
@@ -366,7 +572,12 @@ html.theme-changing *::after {
   html::view-transition-old(root),
   html::view-transition-new(root) {
     animation: none;
+    backface-visibility: hidden;
     mix-blend-mode: normal;
+  }
+
+  html::view-transition-image-pair(root) {
+    isolation: isolate;
   }
 
   html::view-transition-old(root) {
@@ -382,11 +593,13 @@ html.theme-changing *::after {
   html[data-theme-transition='to-light']::view-transition-new(root) {
     z-index: 9999;
     animation: theme-circle-reveal 500ms ease-in both;
+    will-change: clip-path;
   }
 
   html[data-theme-transition='to-dark']::view-transition-old(root) {
     z-index: 9999;
     animation: theme-circle-reveal 500ms ease-in reverse both;
+    will-change: clip-path;
   }
 }
 
@@ -403,53 +616,173 @@ html.theme-changing *::after {
   }
 }
 
-/*
- * 页面切换动画只作用于 RouterView 的页面根节点。
- * 动画时间保持在 200ms 左右，兼顾可感知反馈与后台系统的操作效率。
- */
-.page-fade-enter-active,
-.page-fade-leave-active,
-.page-fade-down-enter-active,
-.page-fade-down-leave-active,
-.page-fade-scale-enter-active,
-.page-fade-scale-leave-active,
-.page-fade-slide-enter-active,
-.page-fade-slide-leave-active {
+/* 页面过渡参考 Vben：新旧页面并行动画，离场页脱离文档流避免内容跳动。 */
+.page-route-leave-active {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  pointer-events: none;
+}
+
+.page-route-container:has(> .fade-slide-enter-active),
+.page-route-container:has(> .fade-slide-leave-active) {
+  overflow-x: hidden;
+}
+
+.page-route-container:has(> .fade-up-enter-active),
+.page-route-container:has(> .fade-up-leave-active),
+.page-route-container:has(> .fade-down-enter-active),
+.page-route-container:has(> .fade-down-leave-active) {
+  overflow-y: hidden;
+}
+
+.fade-enter-active,
+.fade-leave-active {
+  transition: opacity 200ms ease-in-out;
+}
+
+.fade-enter-from,
+.fade-leave-to {
+  opacity: 0;
+}
+
+.fade-slide-enter-active,
+.fade-slide-leave-active {
   transition:
-    opacity 180ms ease,
-    transform 180ms ease;
+    opacity 300ms,
+    transform 300ms;
   will-change: opacity, transform;
 }
 
-.page-fade-enter-from,
-.page-fade-leave-to {
+.fade-slide-enter-from {
   opacity: 0;
+  transform: translateX(-30px);
 }
 
-.page-fade-down-enter-from {
+.fade-slide-leave-to {
   opacity: 0;
-  transform: translateY(-10px);
+  transform: translateX(30px);
 }
 
-.page-fade-down-leave-to {
-  opacity: 0;
-  transform: translateY(6px);
+.fade-up-enter-active,
+.fade-up-leave-active {
+  transition:
+    opacity 200ms,
+    transform 250ms;
+  will-change: opacity, transform;
 }
 
-.page-fade-scale-enter-from,
-.page-fade-scale-leave-to {
+.fade-up-enter-from {
   opacity: 0;
-  transform: scale(0.985);
+  transform: translateY(10%);
 }
 
-.page-fade-slide-enter-from {
+.fade-up-leave-to {
   opacity: 0;
-  transform: translateX(12px);
+  transform: translateY(-10%);
 }
 
-.page-fade-slide-leave-to {
+.fade-down-enter-active,
+.fade-down-leave-active {
+  transition:
+    opacity 250ms,
+    transform 300ms;
+  will-change: opacity, transform;
+}
+
+.fade-down-enter-from {
   opacity: 0;
-  transform: translateX(-8px);
+  transform: translateY(-10%);
+}
+
+.fade-down-leave-to {
+  opacity: 0;
+  transform: translateY(10%);
+}
+
+@keyframes transition-preview-fade {
+  0%,
+  100% {
+    opacity: 0;
+  }
+
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes transition-preview-fade-slide {
+  0% {
+    opacity: 0;
+    transform: translateX(-18px);
+  }
+
+  50% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+}
+
+@keyframes transition-preview-fade-up {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+
+  50% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+
+@keyframes transition-preview-fade-down {
+  0% {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+
+  50% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+.fade-slow,
+.fade-slide-slow,
+.fade-up-slow,
+.fade-down-slow {
+  animation-duration: 2.4s;
+  animation-iteration-count: infinite;
+  animation-timing-function: ease-in-out;
+  will-change: opacity, transform;
+}
+
+.fade-slow {
+  animation-name: transition-preview-fade;
+}
+
+.fade-slide-slow {
+  animation-name: transition-preview-fade-slide;
+}
+
+.fade-up-slow {
+  animation-name: transition-preview-fade-up;
+}
+
+.fade-down-slow {
+  animation-name: transition-preview-fade-down;
 }
 
 .page-loading-enter-active,
@@ -463,16 +796,23 @@ html.theme-changing *::after {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .page-fade-enter-active,
-  .page-fade-leave-active,
-  .page-fade-down-enter-active,
-  .page-fade-down-leave-active,
-  .page-fade-scale-enter-active,
-  .page-fade-scale-leave-active,
-  .page-fade-slide-enter-active,
-  .page-fade-slide-leave-active,
+  .fade-enter-active,
+  .fade-leave-active,
+  .fade-slide-enter-active,
+  .fade-slide-leave-active,
+  .fade-up-enter-active,
+  .fade-up-leave-active,
+  .fade-down-enter-active,
+  .fade-down-leave-active,
   .page-loading-enter-active,
   .page-loading-leave-active {
     transition-duration: 1ms;
+  }
+
+  .fade-slow,
+  .fade-slide-slow,
+  .fade-up-slow,
+  .fade-down-slow {
+    animation: none;
   }
 }

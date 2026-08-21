@@ -23,7 +23,13 @@ const emit = defineEmits<{
   select: [path: string];
 }>();
 
-const hasChildren = computed(() => Boolean(props.item.children?.length));
+/** 水平菜单下拉项同样遵循递归菜单的隐藏与排序规则。 */
+const visibleChildren = computed(() =>
+  (props.item.children ?? [])
+    .filter((child) => !child.hide)
+    .toSorted((current, next) => (current.order ?? 0) - (next.order ?? 0)),
+);
+const hasChildren = computed(() => visibleChildren.value.length > 0);
 const containsActive = computed(() => {
   const findActive = (items: FrameworkMenu[]): boolean =>
     items.some(
@@ -49,17 +55,12 @@ const isActive = computed(
       <NavigationMenuTrigger
         :class="
           isActive
-            ? 'qin-horizontal-menu-active bg-accent text-accent-foreground'
-            : 'text-muted-foreground bg-transparent'
+            ? 'qin-horizontal-menu-active bg-primary/10 text-primary'
+            : 'text-header-muted-foreground hover:bg-header-accent hover:text-header-foreground focus:bg-header-accent focus:text-header-foreground data-[state=open]:bg-header-accent data-[state=open]:text-header-foreground bg-transparent'
         "
         class="qin-horizontal-menu-item gap-2 px-3"
       >
-        <QinIcon
-          v-if="item.icon"
-          :class="{ 'text-accent-foreground': isActive }"
-          :icon="item.icon"
-          class="size-4"
-        />
+        <QinIcon v-if="item.icon" :icon="item.icon" class="size-4" />
         <span v-else aria-hidden="true" class="size-4 shrink-0" />
         <span>{{ item.name }}</span>
         <span
@@ -73,7 +74,7 @@ const isActive = computed(
       <NavigationMenuContent class="w-60 md:w-60">
         <ul class="space-y-1">
           <QinMenuItem
-            v-for="child in item.children"
+            v-for="child in visibleChildren"
             :key="child.key ?? child.path"
             :active="active"
             :collapsed="false"
@@ -92,20 +93,15 @@ const isActive = computed(
         :aria-current="isActive ? 'page' : undefined"
         :class="
           isActive
-            ? 'qin-horizontal-menu-active bg-accent text-accent-foreground'
-            : 'text-muted-foreground hover:bg-accent-hover hover:text-foreground'
+            ? 'qin-horizontal-menu-active bg-primary/10 text-primary'
+            : 'text-header-muted-foreground hover:bg-header-accent hover:text-header-foreground'
         "
-        class="qin-horizontal-menu-item h-9 gap-2 rounded-md px-3 py-0 text-sm font-medium whitespace-nowrap transition-[color,background-color,transform] duration-200 ease-out active:scale-[0.98]"
+        class="qin-horizontal-menu-item h-9 cursor-pointer gap-2 rounded-md px-3 py-0 text-sm font-medium whitespace-nowrap transition-[color,background-color,transform] duration-200 ease-out active:scale-[0.98]"
         style="display: flex; flex-direction: row; align-items: center"
         type="button"
         @click="emit('select', item.path)"
       >
-        <QinIcon
-          v-if="item.icon"
-          :class="{ 'text-accent-foreground': isActive }"
-          :icon="item.icon"
-          class="size-4"
-        />
+        <QinIcon v-if="item.icon" :icon="item.icon" class="size-4" />
         <span v-else aria-hidden="true" class="size-4 shrink-0" />
         <span>{{ item.name }}</span>
         <span

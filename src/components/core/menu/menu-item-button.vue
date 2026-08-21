@@ -40,10 +40,12 @@ const fallbackText = computed(() => {
           ? 'bg-primary/10 text-primary before:bg-primary'
           : 'bg-primary/10 text-primary'
         : containsActive
-          ? 'bg-primary/5 text-foreground'
+          ? styleType === 'plain'
+            ? 'text-primary bg-transparent'
+            : 'bg-primary/5 text-foreground'
           : 'text-muted-foreground hover:bg-accent-hover hover:text-foreground',
       styleType === 'plain'
-        ? 'relative rounded-sm before:absolute before:inset-y-1 before:left-0 before:w-0.5 before:rounded-full'
+        ? 'rounded-none before:absolute before:inset-y-0 before:left-0 before:w-0.5 before:rounded-r-full'
         : 'rounded-md',
       collapsed
         ? collapsedShowTitle
@@ -54,7 +56,7 @@ const fallbackText = computed(() => {
     :style="{
       paddingLeft: collapsed ? undefined : `${12 + level * 14}px`,
     }"
-    class="group relative flex h-10 w-full items-center gap-3 text-sm font-medium transition-[color,background-color,box-shadow,transform] duration-200 ease-out active:scale-[0.99]"
+    class="group relative flex h-10 w-full cursor-pointer items-center gap-3 text-sm font-medium transition-[color,background-color,box-shadow,transform] duration-200 ease-out active:scale-[0.99]"
     type="button"
     @click="emit('click')"
   >

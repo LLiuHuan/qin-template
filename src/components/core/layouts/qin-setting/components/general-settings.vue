@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { useSettingStore } from '@/store/modules/setting';
-import { TransitionPresets } from '@/utils/preference';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -13,7 +12,7 @@ import SettingItem from './setting-item.vue';
 import SettingNumber from './setting-number.vue';
 import SettingSection from './setting-section.vue';
 import SettingSwitch from './setting-switch.vue';
-import SettingToggle from './setting-toggle.vue';
+import SettingTransitionPicker from './setting-transition-picker.vue';
 
 defineOptions({ name: 'GeneralSettings' });
 
@@ -101,7 +100,6 @@ const timezoneOptions = [
       :label="$t('setting.updateInterval')"
       :max="60"
       :min="1"
-      :unit="$t('setting.minutes')"
     />
     <SettingSwitch
       v-model="preferences.app.enableCopyPreferences"
@@ -122,15 +120,9 @@ const timezoneOptions = [
       v-model="preferences.transition.enable"
       :label="$t('setting.pageTransition')"
     />
-    <SettingToggle
+    <SettingTransitionPicker
+      v-if="preferences.transition.enable"
       v-model="preferences.transition.name"
-      :label="$t('setting.animationEffect')"
-      :options="[
-        { label: $t('setting.fadeSlide'), value: TransitionPresets.FadeSlide },
-        { label: $t('setting.fade'), value: TransitionPresets.Fade },
-        { label: $t('setting.fadeDown'), value: TransitionPresets.FadeDown },
-        { label: $t('setting.fadeScale'), value: TransitionPresets.FadeScale },
-      ]"
     />
   </SettingSection>
 </template>

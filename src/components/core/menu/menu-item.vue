@@ -36,6 +36,12 @@ const context = inject(menuContextKey, undefined);
 const localOpened = ref(false);
 const currentLevel = computed(() => props.level ?? 0);
 const menuKey = computed(() => props.item.key ?? props.item.path);
+/** 子菜单与根菜单使用相同的隐藏及排序规则。 */
+const visibleChildren = computed(() =>
+  (props.item.children ?? [])
+    .filter((child) => !child.hide)
+    .toSorted((current, next) => (current.order ?? 0) - (next.order ?? 0)),
+);
 const opened = computed({
   get() {
     if (!context?.accordion.value) return localOpened.value;
@@ -51,7 +57,7 @@ const opened = computed({
     }
   },
 });
-const hasChildren = computed(() => Boolean(props.item.children?.length));
+const hasChildren = computed(() => visibleChildren.value.length > 0);
 const isActive = computed(() => props.active === props.item.path);
 const containsActive = computed(() => {
   const findActive = (items: FrameworkMenu[]): boolean =>
@@ -85,8 +91,19 @@ function handleClick() {
 }
 
 function findFirstLeaf(item: FrameworkMenu): FrameworkMenu | undefined {
-  const first = item.children?.find((child) => !child.hide);
-  return first?.children?.length ? findFirstLeaf(first) : first;
+  const children = (item.children ?? [])
+    .filter((child) => !child.hide)
+    .toSorted((current, next) => (current.order ?? 0) - (next.order ?? 0));
+
+  for (const child of children) {
+    const hasVisibleChildren = child.children?.some(
+      (grandchild) => !grandchild.hide,
+    );
+    const leaf = hasVisibleChildren ? findFirstLeaf(child) : child;
+    if (leaf) return leaf;
+  }
+
+  return undefined;
 }
 </script>
 
@@ -118,7 +135,7 @@ function findFirstLeaf(item: FrameworkMenu): FrameworkMenu | undefined {
         </div>
         <ul class="space-y-1">
           <QinMenuItem
-            v-for="child in item.children"
+            v-for="child in visibleChildren"
             :key="child.key ?? child.path"
             :active="active"
             :auto-activate-child="autoActivateChild"
@@ -161,7 +178,7 @@ function findFirstLeaf(item: FrameworkMenu): FrameworkMenu | undefined {
         class="mt-1 space-y-1"
       >
         <QinMenuItem
-          v-for="child in item.children"
+          v-for="child in visibleChildren"
           :key="child.key ?? child.path"
           :active="active"
           :auto-activate-child="autoActivateChild"

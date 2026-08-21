@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useNow } from '@vueuse/core';
 import { computed } from 'vue';
 
 import { QinIcon } from '@/components/core/base';
@@ -9,11 +10,13 @@ defineOptions({ name: 'DashboardPage' });
 
 const sessionStore = useSessionStore();
 const settingStore = useSettingStore();
+// 页面长时间驻留时仍需跨午夜刷新日期；分钟级更新足以满足只展示日期的场景。
+const now = useNow({ interval: 60_000 });
 const formattedDate = computed(() =>
   new Intl.DateTimeFormat(settingStore.preferences.app.locale, {
     dateStyle: 'full',
     timeZone: settingStore.preferences.app.timezone,
-  }).format(new Date()),
+  }).format(now.value),
 );
 </script>
 

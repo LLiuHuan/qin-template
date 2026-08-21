@@ -1,3 +1,5 @@
+import { z } from 'zod';
+
 export interface LoginCredentials {
   account: string;
   password: string;
@@ -5,16 +7,27 @@ export interface LoginCredentials {
 }
 
 /** 认证接口返回的最小用户摘要。 */
-export interface AuthenticatedUser {
-  id: string;
-  name: string;
-  avatar?: string;
-  description?: string;
-}
+const authenticatedUserSchema = z.object({
+  avatar: z.string().optional(),
+  description: z.string().optional(),
+  email: z.email().optional(),
+  id: z.string().trim().min(1),
+  name: z.string().trim().min(1),
+});
 
-export interface LoginResult {
-  token: string;
-  user: AuthenticatedUser;
+const loginResultSchema = z.object({
+  token: z.string().trim().min(1),
+  user: authenticatedUserSchema,
+});
+
+type AuthenticatedUser = z.infer<typeof authenticatedUserSchema>;
+type LoginResult = z.infer<typeof loginResultSchema>;
+
+export type { AuthenticatedUser, LoginResult };
+
+export interface RegisterCredentials {
+  account: string;
+  password: string;
 }
 
 export type AuthErrorCode =
@@ -35,9 +48,7 @@ export class AuthRequestError extends Error {
   }
 }
 
-interface ErrorResponse {
-  message?: string;
-}
+const errorResponseSchema = z.object({ message: z.string().optional() });
 
 async function readResponseBody(response: Response): Promise<unknown> {
   const contentType = response.headers.get('content-type') ?? '';
@@ -51,21 +62,39 @@ async function readResponseBody(response: Response): Promise<unknown> {
   }
 }
 
-function isErrorResponse(value: unknown): value is ErrorResponse {
-  return typeof value === 'object' && value !== null && 'message' in value;
+function getErrorMessage(value: unknown): string {
+  const parsed = errorResponseSchema.safeParse(value);
+  return parsed.success ? (parsed.data.message?.trim() ?? '') : '';
 }
 
-function isLoginResult(value: unknown): value is LoginResult {
-  if (typeof value !== 'object' || value === null) return false;
-  const result = value as Partial<LoginResult>;
-  return (
-    typeof result.token === 'string' &&
-    Boolean(result.token.trim()) &&
-    typeof result.user?.id === 'string' &&
-    Boolean(result.user.id.trim()) &&
-    typeof result.user.name === 'string' &&
-    Boolean(result.user.name.trim())
-  );
+/** 统一认证请求的超时、网络错误和后端错误处理。 */
+async function postAuthRequest(url: string, payload: object): Promise<unknown> {
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      body: JSON.stringify(payload),
+      credentials:
+        import.meta.env.VITE_WITH_CREDENTIALS === 'true'
+          ? 'include'
+          : 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      method: 'POST',
+      signal: AbortSignal.timeout(15_000),
+    });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'TimeoutError') {
+      throw new AuthRequestError('timeout', undefined, { cause: error });
+    }
+    throw new AuthRequestError('network', undefined, { cause: error });
+  }
+
+  const body = await readResponseBody(response);
+  if (!response.ok) {
+    const message = getErrorMessage(body);
+    if (message) throw new Error(message.slice(0, 200));
+    throw new AuthRequestError('requestFailed', response.status);
+  }
+  return body;
 }
 
 /**
@@ -77,45 +106,27 @@ function isLoginResult(value: unknown): value is LoginResult {
 export async function login(
   credentials: LoginCredentials,
 ): Promise<LoginResult> {
-  let response: Response;
-  try {
-    response = await fetch(
-      import.meta.env.VITE_AUTH_LOGIN_URL || '/api/auth/login',
-      {
-        // remember 仅控制前端令牌生命周期，不属于后端登录凭据。
-        body: JSON.stringify({
-          account: credentials.account,
-          password: credentials.password,
-        }),
-        credentials:
-          import.meta.env.VITE_WITH_CREDENTIALS === 'true'
-            ? 'include'
-            : 'same-origin',
-        headers: { 'Content-Type': 'application/json' },
-        method: 'POST',
-        signal: AbortSignal.timeout(15_000),
-      },
-    );
-  } catch (error) {
-    if (error instanceof DOMException && error.name === 'TimeoutError') {
-      throw new AuthRequestError('timeout', undefined, { cause: error });
-    }
-    throw new AuthRequestError('network', undefined, { cause: error });
-  }
+  const body = await postAuthRequest(
+    import.meta.env.VITE_AUTH_LOGIN_URL || '/api/auth/login',
+    // remember 仅控制前端令牌生命周期，不属于后端登录凭据。
+    { account: credentials.account, password: credentials.password },
+  );
 
-  const body = await readResponseBody(response);
-
-  if (!response.ok) {
-    const message =
-      isErrorResponse(body) && typeof body.message === 'string'
-        ? body.message.trim()
-        : '';
-    if (message) throw new Error(message.slice(0, 200));
-    throw new AuthRequestError('requestFailed', response.status);
-  }
-
-  if (!isLoginResult(body)) {
+  const result = loginResultSchema.safeParse(body);
+  if (!result.success) {
     throw new AuthRequestError('invalidResponse');
   }
-  return body;
+  return result.data;
+}
+
+/** 请求发送密码重置说明；接口不返回账号是否存在，避免泄露用户信息。 */
+export async function requestPasswordReset(account: string): Promise<void> {
+  await postAuthRequest('/api/auth/password-reset', { account });
+}
+
+/** 创建账号。业务项目可在认证适配层扩充验证码、租户和邀请信息。 */
+export async function registerAccount(
+  credentials: RegisterCredentials,
+): Promise<void> {
+  await postAuthRequest('/api/auth/register', credentials);
 }

@@ -24,7 +24,7 @@ export const staticRoutes: RouteRecordRaw[] = [
     path: '/auth',
     component: () => import('@/layouts/auth/index.vue'),
     redirect: '/auth/login',
-    meta: { isHide: true, isHideTab: true },
+    meta: { guestOnly: true, isHide: true, isHideTab: true },
     children: [
       {
         path: 'login',
@@ -32,6 +32,26 @@ export const staticRoutes: RouteRecordRaw[] = [
         component: () => import('@/views/auth/login/index.vue'),
         meta: {
           title: 'route.login',
+          isHide: true,
+          isHideTab: true,
+        },
+      },
+      {
+        path: 'forgot-password',
+        name: 'ForgotPassword',
+        component: () => import('@/views/auth/forgot-password/index.vue'),
+        meta: {
+          title: 'route.forgotPassword',
+          isHide: true,
+          isHideTab: true,
+        },
+      },
+      {
+        path: 'register',
+        name: 'Register',
+        component: () => import('@/views/auth/register/index.vue'),
+        meta: {
+          title: 'route.register',
           isHide: true,
           isHideTab: true,
         },

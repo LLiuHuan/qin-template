@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { defineAsyncComponent } from 'vue';
+import { defineAsyncComponent, ref } from 'vue';
 
 import LayoutHeaderActions from '@/components/core/layouts/components/layout-header-actions.vue';
 import LayoutCheckUpdates from '@/components/core/layouts/components/layout-check-updates.vue';
@@ -13,6 +13,7 @@ defineOptions({ name: 'BasicLayout' });
 const QinSetting = defineAsyncComponent(
   () => import('@/components/core/layouts/qin-setting/index.vue'),
 );
+const preferencesOpen = ref(false);
 
 const {
   footerText,
@@ -31,6 +32,7 @@ const {
   settingStore,
   sidebarSubTheme,
   sidebarTheme,
+  verifyLockPassword,
 } = useBasicLayout();
 </script>
 
@@ -97,7 +99,6 @@ const {
     :sidebar-theme-sub="sidebarSubTheme"
     :sidebar-width="preferences.sidebar.width"
     :navigation-accordion="preferences.navigation.accordion"
-    :navigation-split="preferences.navigation.split"
     :navigation-style-type="preferences.navigation.styleType"
     :footer-text="footerText"
     :title="preferences.app.name"
@@ -121,35 +122,48 @@ const {
         :show-language-toggle="preferences.widget.languageToggle"
         :show-lock-screen="preferences.widget.lockScreen"
         :show-notification="preferences.widget.notification"
+        :show-preferences="
+          preferences.app.preferencesButtonPosition === 'header'
+        "
         :show-refresh="preferences.widget.refresh"
         :show-theme-toggle="preferences.widget.themeToggle"
         :show-timezone="preferences.widget.timezone"
         :timezone="preferences.app.timezone"
+        :user-account="sessionStore.loginAccount"
         :user-avatar="sessionStore.user?.avatar"
         :user-description="sessionStore.user?.description"
+        :user-email="sessionStore.user?.email"
         :user-name="sessionStore.displayName"
         @locale-change="handleLocaleChange"
         @lock="requestLock"
         @logout="handleLogout"
         @menu-select="handleMenuSelect"
+        @preferences="preferencesOpen = true"
         @refresh="handleRefresh"
         @theme-toggle="handleThemeToggle"
         @timezone-change="handleTimezoneChange"
       />
     </template>
     <template #extra>
-      <QinSetting @clear-and-logout="handleLogout" />
+      <QinSetting
+        v-model:open="preferencesOpen"
+        :show-floating-trigger="
+          preferences.app.preferencesButtonPosition === 'floating'
+        "
+        @clear-and-logout="handleLogout"
+      />
       <LayoutCheckUpdates
         v-if="preferences.app.enableCheckUpdates"
         :interval="preferences.app.checkUpdatesInterval"
       />
       <LayoutLockScreen
         ref="lockScreenRef"
-        :app-name="preferences.app.name"
-        :locale="preferences.app.locale"
-        :timezone="preferences.app.timezone"
+        :can-verify-password="Boolean(sessionStore.loginAccount)"
+        :user-account="sessionStore.loginAccount"
         :user-avatar="sessionStore.user?.avatar"
+        :user-id="sessionStore.user?.id"
         :user-name="sessionStore.displayName"
+        :verify-password="verifyLockPassword"
         @logout="handleLogout"
         @update:locked="screenLocked = $event"
       />

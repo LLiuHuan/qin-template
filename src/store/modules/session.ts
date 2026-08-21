@@ -25,6 +25,7 @@ export const useSessionStore = defineStore(
   () => {
     const user = ref<SessionUser>();
     const accessToken = ref<string>();
+    const loginAccount = ref('');
 
     const isAuthenticated = computed(() => Boolean(accessToken.value));
     const displayName = computed(
@@ -37,7 +38,10 @@ export const useSessionStore = defineStore(
         sessionStg.get(storageSessionKeys.token) ||
         localStg.get(storageLocalKeys.token) ||
         undefined;
-      if (!accessToken.value) clearUser();
+      if (!accessToken.value) {
+        clearUser();
+        loginAccount.value = '';
+      }
     }
 
     function setUser(value: SessionUser): void {
@@ -52,6 +56,7 @@ export const useSessionStore = defineStore(
       localStg.remove(storageLocalKeys.token);
       sessionStg.remove(storageSessionKeys.token);
       accessToken.value = undefined;
+      loginAccount.value = '';
       clearUser();
     }
 
@@ -64,7 +69,31 @@ export const useSessionStore = defineStore(
         sessionStg.set(storageSessionKeys.token, result.token);
       }
       accessToken.value = result.token;
+      loginAccount.value = credentials.account;
       setUser(result.user);
+    }
+
+    /** 使用当前账号密码重新认证，并用后端返回结果刷新登录会话。 */
+    async function verifyCurrentPassword(password: string): Promise<boolean> {
+      const account = loginAccount.value.trim();
+      if (!account || !password) return false;
+
+      const remember = Boolean(localStg.get(storageLocalKeys.token));
+      try {
+        const result = await requestLogin({ account, password, remember });
+        localStg.remove(storageLocalKeys.token);
+        sessionStg.remove(storageSessionKeys.token);
+        if (remember) {
+          localStg.set(storageLocalKeys.token, result.token);
+        } else {
+          sessionStg.set(storageSessionKeys.token, result.token);
+        }
+        accessToken.value = result.token;
+        setUser(result.user);
+        return true;
+      } catch {
+        return false;
+      }
     }
 
     return {
@@ -74,11 +103,13 @@ export const useSessionStore = defineStore(
       displayName,
       isAuthenticated,
       login,
+      loginAccount,
       restoreSession,
       setUser,
       user,
+      verifyCurrentPassword,
     };
   },
   // 只持久化可展示的用户摘要；令牌由上面的会话策略单独管理。
-  { persist: { pick: ['user'] } },
+  { persist: { pick: ['loginAccount', 'user'] } },
 );

@@ -70,7 +70,6 @@ const props = withDefaults(defineProps<QinLayoutProps>(), {
   sidebarMixedCollapsed: SidebarDefaults.mixedCollapse,
   sideCollapseWidth: SidebarDefaults.collapseWidth,
   navigationAccordion: true,
-  navigationSplit: true,
   navigationStyleType: 'rounded',
   sidebarAutoActivateChild: SidebarDefaults.autoActivateChild,
   contentCompact: ContentDefaults.compact,
@@ -108,6 +107,9 @@ const emit = defineEmits<QinLayoutEmits>();
 
 const route = useRoute();
 const contentMaximized = ref(false);
+const mobileMenuWidth = computed(() =>
+  Math.min(Math.max(props.sidebarWidth + 64, 300), 360),
+);
 /** 每个路由独立维护刷新版本，刷新当前页不会让其他缓存页失效。 */
 const contentRefreshKeys = ref<Record<string, number>>({});
 const {
@@ -256,6 +258,7 @@ function refreshCurrentContent() {
   <div
     v-else
     :aria-hidden="contentInert || undefined"
+    :data-layout="currentLayout"
     class="bg-background text-foreground flex h-dvh overflow-hidden"
     :inert="contentInert"
   >
@@ -272,6 +275,7 @@ function refreshCurrentContent() {
       :title="title"
       :width="sidebarMixedWidth"
       :show-collapse-button="sidebarCollapsedButton"
+      :style-type="navigationStyleType"
       @leave="scheduleDualExtraClose"
       @menu-enter="handleRailMenuEnter"
       @menu-leave="scheduleDualExtraClose"
@@ -351,6 +355,7 @@ function refreshCurrentContent() {
           class="transition-[transform,opacity] duration-200 ease-out"
           :height="headerHeight"
           :logo-min-width="isHeaderSidebarNav ? headerSidebarWidth : undefined"
+          :logo-theme="isHeaderSidebarNav ? sidebarTheme : headerTheme"
           :logo-src="logoSrc"
           :logo-src-dark="logoSrcDark"
           :mobile-open="mobileMenuOpen"
@@ -417,6 +422,7 @@ function refreshCurrentContent() {
           :title="title"
           :width="sidebarMixedWidth"
           :show-collapse-button="sidebarCollapsedButton"
+          :style-type="navigationStyleType"
           @leave="scheduleDualExtraClose"
           @menu-enter="handleRailMenuEnter"
           @menu-leave="scheduleDualExtraClose"
@@ -562,7 +568,7 @@ function refreshCurrentContent() {
     :open="mobileMenuOpen"
     :theme="sidebarTheme"
     :title="title"
-    :width="sidebarWidth"
+    :width="mobileMenuWidth"
     @close="mobileMenuOpen = false"
     @select="handleMenuSelect"
   >

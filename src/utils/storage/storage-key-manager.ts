@@ -5,16 +5,16 @@
  *
  * @module utils/storage/storage-key-manager
  */
-import { createKeyPattern, generateStorageKey } from './storage-config';
+import {
+  createKeyPattern,
+  escapeRegExp,
+  generateStorageKey,
+} from './storage-config';
 
 const legacyStoreAliases: Record<string, string[]> = {
   /** 旧版设置 Store 曾绕过全局持久化配置，直接使用 setting。 */
   settingStore: ['setting'],
 };
-
-function escapeRegExp(value: string) {
-  return value.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
-}
 
 /**
  * 存储键名管理器

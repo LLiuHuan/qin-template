@@ -128,6 +128,8 @@ onBeforeUnmount(endDrag);
       :aria-hidden="floating && !visible ? true : undefined"
       :class="[
         theme,
+        // 非浮层侧栏不创建层叠上下文，让拖拽条的 z-50 可以越过 Header。
+        floating ? 'absolute inset-y-0 left-0 z-40' : 'relative',
         {
           'shadow-xl': floating && visible,
           'pointer-events-none -translate-x-2 opacity-0': floating && !visible,
@@ -135,20 +137,20 @@ onBeforeUnmount(endDrag);
       ]"
       :style="{ height: '100%', width: `${width}px` }"
       :inert="floating && !visible"
-      class="qin-layout-sidebar absolute inset-y-0 left-0 z-40 transition-[width,box-shadow,transform,opacity] duration-200 ease-out"
+      class="qin-layout-sidebar transition-[width,box-shadow,transform,opacity] duration-200 ease-out"
       @mouseenter="emit('enter')"
       @mouseleave="emit('leave')"
     >
       <!-- 内容单独裁剪，拖拽条可以越过侧栏边界显示在内容区域上方。 -->
       <div
-        class="border-border bg-sidebar flex size-full flex-col overflow-hidden border-r"
+        class="qin-layout-sidebar-body border-border bg-sidebar flex size-full flex-col overflow-hidden border-r"
       >
         <!-- 侧栏 logo：普通侧边布局下显示，顶部通栏布局下隐藏。 -->
         <div
           v-if="showLogo || (headerTitle && !collapsed)"
           :class="collapsed ? 'justify-center px-0' : 'px-3'"
           :style="{ height: `${logoHeight}px` }"
-          class="flex shrink-0 items-center"
+          class="qin-layout-sidebar-logo bg-sidebar text-sidebar-foreground flex shrink-0 items-center"
         >
           <div v-if="headerTitle" class="flex min-w-0 flex-1 items-center">
             <span :title="headerTitle" class="truncate text-sm font-semibold">
@@ -169,7 +171,7 @@ onBeforeUnmount(endDrag);
         <!-- 侧栏内容：通常放纵向菜单。 -->
         <div
           :class="{ 'pb-12': footerFloating }"
-          class="min-h-0 flex-1 scrollbar-thin overflow-auto overscroll-contain py-2"
+          class="qin-layout-sidebar-content min-h-0 flex-1 scrollbar-thin overflow-auto overscroll-contain py-2"
         >
           <slot></slot>
         </div>

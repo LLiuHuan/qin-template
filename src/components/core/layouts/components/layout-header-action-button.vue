@@ -31,7 +31,7 @@ const emit = defineEmits<{ click: [event: MouseEvent] }>();
         <Button
           :aria-label="label"
           :aria-pressed="active || undefined"
-          class="text-muted-foreground hover:text-foreground relative rounded-lg"
+          class="text-header-muted-foreground hover:bg-header-accent hover:text-header-foreground dark:hover:bg-header-accent relative rounded-lg"
           size="icon"
           :title="label"
           variant="ghost"

@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 
 import { QinIcon } from '@/components/core/base';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { ColorPicker } from '@/components/ui/color-picker';
 import { $t } from '@/locales';
 import { useSettingStore } from '@/store/modules/setting';
 import { ThemeColorPresets, ThemeModeOptions } from '@/utils/preference';
@@ -16,6 +16,64 @@ defineOptions({ name: 'AppearanceSettings' });
 
 const settingStore = useSettingStore();
 const preferences = settingStore.preferences;
+const customColor = ref<string>(preferences.theme.primaryColor);
+let colorPreviewFrame: number | undefined;
+let colorPreviewCleanupFrame: number | undefined;
+
+function isHexColor(value: string): value is `#${string}` {
+  return /^#[\da-f]{6}(?:[\da-f]{2})?$/i.test(value);
+}
+
+/**
+ * 颜色拖动只在浏览器绘制帧内更新 CSS 变量，不直接写 Pinia。
+ * 这样既能保持实时预览，也不会在每个 pointermove 上序列化全部偏好设置。
+ */
+function previewCustomColor(value: string): void {
+  if (!isHexColor(value)) return;
+  const root = document.documentElement;
+  root.classList.add('theme-color-previewing');
+  if (colorPreviewFrame) cancelAnimationFrame(colorPreviewFrame);
+  colorPreviewFrame = requestAnimationFrame(() => {
+    root.style.setProperty('--primary', value);
+    root.style.setProperty('--sidebar-primary', value);
+    root.style.setProperty('--ring', value);
+  });
+}
+
+/** 交互结束后才持久化最终颜色，并在下一帧恢复正常过渡。 */
+function commitCustomColor(value: string): void {
+  if (!isHexColor(value)) return;
+  customColor.value = value;
+  if (preferences.theme.primaryColor !== value) {
+    preferences.theme.primaryColor = value;
+  }
+  if (colorPreviewCleanupFrame) cancelAnimationFrame(colorPreviewCleanupFrame);
+  colorPreviewCleanupFrame = requestAnimationFrame(() => {
+    document.documentElement.classList.remove('theme-color-previewing');
+  });
+}
+
+watch(customColor, (value) => {
+  /* 预设色已由 Store 同步到 DOM，无需进入拖动预览状态。 */
+  if (value === preferences.theme.primaryColor) return;
+  previewCustomColor(value);
+});
+watch(
+  () => preferences.theme.primaryColor,
+  (value) => {
+    customColor.value = value;
+  },
+);
+
+onBeforeUnmount(() => {
+  if (colorPreviewFrame) cancelAnimationFrame(colorPreviewFrame);
+  if (colorPreviewCleanupFrame) cancelAnimationFrame(colorPreviewCleanupFrame);
+  const root = document.documentElement;
+  root.classList.remove('theme-color-previewing');
+  root.style.setProperty('--primary', preferences.theme.primaryColor);
+  root.style.setProperty('--sidebar-primary', preferences.theme.primaryColor);
+  root.style.setProperty('--ring', preferences.theme.primaryColor);
+});
 const modes = computed(() => [
   {
     icon: 'lucide:sun',
@@ -111,17 +169,16 @@ const radiusOptions = [
         />
       </Button>
     </div>
-    <label
-      class="hover:bg-accent-hover/55 mx-2 mt-3 flex cursor-pointer items-center justify-between rounded-md px-2 py-2.5 text-sm transition-colors duration-200"
+    <div
+      class="hover:bg-accent-hover/55 mx-2 mt-3 flex items-center justify-between gap-3 rounded-md px-2 py-2.5 text-sm transition-colors duration-200"
     >
-      {{ $t('setting.customColor') }}
-      <Input
-        v-model="preferences.theme.primaryColor"
-        :aria-label="$t('setting.customThemeColor')"
-        class="size-7 cursor-pointer border-0 bg-transparent p-0 shadow-none focus-visible:ring-0"
-        type="color"
+      <span>{{ $t('setting.customColor') }}</span>
+      <ColorPicker
+        v-model="customColor"
+        :label="$t('setting.customThemeColor')"
+        @value-commit="commitCustomColor"
       />
-    </label>
+    </div>
   </SettingSection>
 
   <SettingSection :title="$t('setting.borderRadius')">
@@ -137,7 +194,6 @@ const radiusOptions = [
       :label="$t('setting.rootFontSize')"
       :max="22"
       :min="15"
-      unit="px"
     />
   </SettingSection>
 

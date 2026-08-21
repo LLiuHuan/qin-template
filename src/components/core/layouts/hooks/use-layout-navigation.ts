@@ -16,7 +16,6 @@ import {
 
 interface LayoutNavigationProps {
   menus: FrameworkMenu[];
-  navigationSplit: boolean;
   sideCollapseWidth: number;
   sidebarAutoActivateChild: boolean;
   sidebarCollapsed: boolean;
@@ -95,7 +94,6 @@ export function useLayoutNavigation(
   );
   const shouldSplitHeaderMenus = computed(
     () =>
-      props.navigationSplit &&
       (mode.isMixedNav.value || mode.isHeaderMixedNav.value) &&
       !mode.resolvedIsMobile.value,
   );
@@ -118,9 +116,7 @@ export function useLayoutNavigation(
       return resolvedMenus.value;
     }
     if (mode.isMixedNav.value) {
-      return props.navigationSplit
-        ? (currentTopMenu.value?.children ?? [])
-        : resolvedMenus.value;
+      return currentTopMenu.value?.children ?? [];
     }
     if (mode.isHeaderMixedNav.value) {
       return currentRailMenu.value?.children ?? [];
@@ -182,15 +178,21 @@ export function useLayoutNavigation(
       topMenu?.children ?? [],
       activeMenuPath.value,
     );
-    activeRailMenuPath.value =
-      railMenu?.path ?? topMenu?.children?.[0]?.path ?? '';
+    activeRailMenuPath.value = railMenu?.path ?? '';
   }
 
-  async function handleMenuSelect(path: string, closeDualExtra = true) {
+  async function handleMenuSelect(
+    path: string,
+    closeDualExtra = true,
+    activateChild = false,
+  ) {
     const menu = findMenuByPath(resolvedMenus.value, path);
     if (!menu) return;
 
-    const target = pickNavigableMenu(menu);
+    // 目录点击只负责展开或切换菜单上下文，不能隐式改变当前页面。
+    // 仅在用户明确开启“自动激活子菜单”时才解析到首个叶子节点。
+    if (menu.children?.length && !activateChild) return;
+    const target = activateChild ? pickNavigableMenu(menu) : menu;
     emit('menuSelect', target);
     mobileMenuOpen.value = false;
     if (closeDualExtra && dualExtraFloating.value) {
@@ -220,8 +222,12 @@ export function useLayoutNavigation(
 
     activeTopMenuPath.value = menu.path;
     if (mode.isHeaderMixedNav.value) {
-      activeRailMenuPath.value = menu.children?.[0]?.path ?? '';
-      dualExtraOpen.value = Boolean(menu.children?.[0]?.children?.length);
+      const activeRailMenu = findTopMenuByPath(
+        menu.children ?? [],
+        activeMenuPath.value,
+      );
+      activeRailMenuPath.value = activeRailMenu?.path ?? '';
+      dualExtraOpen.value = Boolean(activeRailMenu?.children?.length);
     }
     if (!shouldSplitHeaderMenus.value || !menu.children?.length) {
       await handleMenuSelect(menu.path, false);
@@ -233,7 +239,7 @@ export function useLayoutNavigation(
       const rememberedMenu = rememberedPath
         ? findMenuByPath(menu.children, rememberedPath)
         : undefined;
-      await handleMenuSelect(rememberedMenu?.path ?? menu.path, false);
+      await handleMenuSelect(rememberedMenu?.path ?? menu.path, false, true);
     }
   }
 
@@ -243,8 +249,15 @@ export function useLayoutNavigation(
     } else {
       activeTopMenuPath.value = menu.path;
     }
-    if (menu.children?.length) dualExtraOpen.value = true;
-    void handleMenuSelect(menu.path, false);
+    // 叶子项没有第二列内容，必须收起此前打开的浮动菜单，避免残留上一分组。
+    const hasChildren = Boolean(menu.children?.length);
+    dualExtraOpen.value = hasChildren;
+
+    if (!hasChildren) {
+      void handleMenuSelect(menu.path, false);
+    } else if (props.sidebarAutoActivateChild) {
+      void handleMenuSelect(menu.path, false, true);
+    }
   }
 
   function toggleMenu() {
@@ -296,7 +309,11 @@ export function useLayoutNavigation(
 
   function handleRailMenuEnter(menu: FrameworkMenu) {
     clearDualExtraCloseTimer();
-    if (sidebarExtraFixed.value || !menu.children?.length) return;
+    if (sidebarExtraFixed.value) return;
+    if (!menu.children?.length) {
+      dualExtraOpen.value = false;
+      return;
+    }
 
     if (mode.isHeaderMixedNav.value) {
       activeRailMenuPath.value = menu.path;
@@ -342,8 +359,7 @@ export function useLayoutNavigation(
           topMenu?.children ?? [],
           activeMenuPath.value,
         );
-        activeRailMenuPath.value =
-          railMenu?.path ?? topMenu?.children?.[0]?.path ?? '';
+        activeRailMenuPath.value = railMenu?.path ?? '';
       }
     },
     { immediate: true },

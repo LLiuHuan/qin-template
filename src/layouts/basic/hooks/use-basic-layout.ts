@@ -2,7 +2,6 @@ import { computed, ref, useTemplateRef } from 'vue';
 import { useEventListener } from '@vueuse/core';
 import { useRouter } from 'vue-router';
 
-import type LayoutLockScreen from '@/components/core/layouts/components/layout-lock-screen.vue';
 import { applicationRoutes } from '@/router/routers/applicationRoutes';
 import { i18n } from '@/locales';
 import { useSessionStore } from '@/store/modules/session';
@@ -11,6 +10,12 @@ import { useTabbarStore } from '@/store/modules/tabbar';
 import { ThemeModeOptions } from '@/utils/preference';
 import { routesToMenus } from '@/utils/router';
 import { runThemeTransition } from '@/utils/ui/theme-transition';
+
+/** 锁屏组件仅向布局公开命令式操作，避免依赖 SFC 实例的内部推导类型。 */
+interface LockScreenExpose {
+  clearLockState: () => void;
+  requestLock: () => void;
+}
 
 /** 管理基础后台布局的状态和交互，避免布局模板混入应用初始化逻辑。 */
 export function useBasicLayout() {
@@ -24,8 +29,7 @@ export function useBasicLayout() {
     void i18n.global.locale.value;
     return routesToMenus(applicationRoutes);
   });
-  const lockScreenRef =
-    useTemplateRef<InstanceType<typeof LayoutLockScreen>>('lockScreenRef');
+  const lockScreenRef = useTemplateRef<LockScreenExpose>('lockScreenRef');
   const screenLocked = ref(false);
 
   const footerText = computed(() =>
@@ -47,6 +51,10 @@ export function useBasicLayout() {
 
   function requestLock(): void {
     lockScreenRef.value?.requestLock();
+  }
+
+  function verifyLockPassword(password: string): Promise<boolean> {
+    return sessionStore.verifyCurrentPassword(password);
   }
 
   function handleLogout(): void {
@@ -140,5 +148,6 @@ export function useBasicLayout() {
     settingStore,
     sidebarSubTheme,
     sidebarTheme,
+    verifyLockPassword,
   };
 }

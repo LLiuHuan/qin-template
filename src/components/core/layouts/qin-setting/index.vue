@@ -27,7 +27,11 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { $t } from '@/locales';
 import { useSettingStore } from '@/store/modules/setting';
 import { useTabbarStore } from '@/store/modules/tabbar';
-import { clearApplicationStorage } from '@/utils/storage';
+import {
+  clearApplicationStorage,
+  localStg,
+  storageLocalKeys,
+} from '@/utils/storage';
 import AppearanceSettings from './components/appearance-settings.vue';
 import GeneralSettings from './components/general-settings.vue';
 import LayoutPreferences from './components/layout-preferences.vue';
@@ -35,10 +39,56 @@ import ShortcutSettings from './components/shortcut-settings.vue';
 
 defineOptions({ name: 'QinSetting' });
 
+withDefaults(
+  defineProps<{
+    showFloatingTrigger?: boolean;
+  }>(),
+  {
+    showFloatingTrigger: true,
+  },
+);
+
 const settingStore = useSettingStore();
 const tabbarStore = useTabbarStore();
 const preferences = settingStore.preferences;
-const open = ref(false);
+const open = defineModel<boolean>('open', { default: false });
+const FLOATING_BUTTON_FALLBACK_SIZE = 40;
+const FLOATING_BUTTON_VIEWPORT_GAP = 12;
+const storedFloatingButtonPosition = localStg.get(
+  storageLocalKeys.preferencesFloatingButtonPosition,
+);
+const initialFloatingButtonSide =
+  storedFloatingButtonPosition?.side === 'left' ? 'left' : 'right';
+const storedFloatingButtonTop = storedFloatingButtonPosition?.top;
+const initialFloatingButtonTop =
+  typeof storedFloatingButtonTop === 'number' &&
+  Number.isFinite(storedFloatingButtonTop)
+    ? storedFloatingButtonTop
+    : Math.max(
+        FLOATING_BUTTON_VIEWPORT_GAP,
+        (globalThis.innerHeight || 800) - 120,
+      );
+const floatingButtonPosition = ref({
+  left:
+    initialFloatingButtonSide === 'left'
+      ? 0
+      : Math.max(
+          0,
+          (globalThis.innerWidth || 1024) - FLOATING_BUTTON_FALLBACK_SIZE,
+        ),
+  side: initialFloatingButtonSide as 'left' | 'right',
+  top: initialFloatingButtonTop,
+});
+const dragState = ref<{
+  originLeft: number;
+  originTop: number;
+  originX: number;
+  originY: number;
+  pointerId: number;
+  moved: boolean;
+  target: HTMLElement;
+} | null>(null);
+const suppressTriggerClick = ref(false);
 const scrollContainer = ref<HTMLElement>();
 const activeTab = ref<'appearance' | 'general' | 'layout' | 'shortcut'>(
   'appearance',
@@ -77,6 +127,11 @@ const tabs = computed(() => [
     value: 'general',
   },
 ]);
+
+const floatingButtonStyle = computed(() => ({
+  left: `${floatingButtonPosition.value.left}px`,
+  top: `${floatingButtonPosition.value.top}px`,
+}));
 
 const emit = defineEmits<{
   clearAndLogout: [];
@@ -120,6 +175,124 @@ function handleKeydown(event: KeyboardEvent) {
   }
 }
 
+function clampFloatingButtonTop(top: number) {
+  const viewportHeight = globalThis.innerHeight || 800;
+  return Math.min(
+    Math.max(FLOATING_BUTTON_VIEWPORT_GAP, top),
+    Math.max(
+      FLOATING_BUTTON_VIEWPORT_GAP,
+      viewportHeight -
+        FLOATING_BUTTON_FALLBACK_SIZE -
+        FLOATING_BUTTON_VIEWPORT_GAP,
+    ),
+  );
+}
+
+function getFloatingButtonMaxLeft() {
+  return Math.max(
+    0,
+    (globalThis.innerWidth || 1024) - FLOATING_BUTTON_FALLBACK_SIZE,
+  );
+}
+
+function clampFloatingButtonLeft(left: number) {
+  return Math.min(Math.max(0, left), getFloatingButtonMaxLeft());
+}
+
+function syncFloatingButtonToEdge() {
+  floatingButtonPosition.value.left =
+    floatingButtonPosition.value.side === 'left'
+      ? 0
+      : getFloatingButtonMaxLeft();
+  floatingButtonPosition.value.top = clampFloatingButtonTop(
+    floatingButtonPosition.value.top,
+  );
+}
+
+function persistFloatingButtonPosition() {
+  localStg.set(storageLocalKeys.preferencesFloatingButtonPosition, {
+    side: floatingButtonPosition.value.side,
+    top: Math.round(floatingButtonPosition.value.top),
+  });
+}
+
+function handleFloatingButtonPointerdown(event: PointerEvent) {
+  if (event.button !== 0) return;
+  const target = event.currentTarget;
+  if (!(target instanceof HTMLElement)) return;
+  const rect = target.getBoundingClientRect();
+  dragState.value = {
+    originLeft: rect.left,
+    originTop: floatingButtonPosition.value.top,
+    originX: event.clientX,
+    originY: event.clientY,
+    pointerId: event.pointerId,
+    moved: false,
+    target,
+  };
+  target.setPointerCapture(event.pointerId);
+}
+
+function handleFloatingButtonPointermove(event: PointerEvent) {
+  const state = dragState.value;
+  if (!state || state.pointerId !== event.pointerId) return;
+
+  const deltaX = event.clientX - state.originX;
+  const deltaY = event.clientY - state.originY;
+  if (!state.moved && Math.hypot(deltaX, deltaY) < 4) return;
+
+  state.moved = true;
+  suppressTriggerClick.value = true;
+  event.preventDefault();
+  floatingButtonPosition.value.left = clampFloatingButtonLeft(
+    state.originLeft + deltaX,
+  );
+  floatingButtonPosition.value.top = clampFloatingButtonTop(
+    state.originTop + deltaY,
+  );
+}
+
+function handleFloatingButtonPointerup(event: PointerEvent) {
+  const state = dragState.value;
+  if (!state || state.pointerId !== event.pointerId) return;
+
+  if (state.moved) {
+    floatingButtonPosition.value.side =
+      floatingButtonPosition.value.left + FLOATING_BUTTON_FALLBACK_SIZE / 2 <
+      (globalThis.innerWidth || 1024) / 2
+        ? 'left'
+        : 'right';
+    syncFloatingButtonToEdge();
+    persistFloatingButtonPosition();
+    globalThis.setTimeout(() => {
+      suppressTriggerClick.value = false;
+    }, 0);
+  }
+  if (state.target.hasPointerCapture(event.pointerId)) {
+    state.target.releasePointerCapture(event.pointerId);
+  }
+  dragState.value = null;
+}
+
+function handleFloatingButtonClick(event: MouseEvent) {
+  if (!suppressTriggerClick.value) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  suppressTriggerClick.value = false;
+}
+
+useEventListener(globalThis, 'pointermove', handleFloatingButtonPointermove, {
+  passive: false,
+});
+useEventListener(globalThis, 'pointerup', handleFloatingButtonPointerup);
+useEventListener(globalThis, 'pointercancel', handleFloatingButtonPointerup);
+useEventListener(globalThis, 'resize', () => {
+  syncFloatingButtonToEdge();
+  persistFloatingButtonPosition();
+});
+
+void nextTick(syncFloatingButtonToEdge);
+
 /** 切换分类时回到内容顶部，避免沿用上一分类的滚动位置。 */
 watch(activeTab, async () => {
   await nextTick();
@@ -131,11 +304,24 @@ useEventListener(globalThis, 'keydown', handleKeydown);
 
 <template>
   <Sheet v-model:open="open">
-    <SheetTrigger as-child>
+    <SheetTrigger v-if="showFloatingTrigger" as-child>
       <Button
         :aria-label="$t('preferences.open')"
-        class="group fixed right-0 bottom-24 z-40 rounded-l-md rounded-r-none shadow-lg transition-shadow duration-200 hover:shadow-xl"
+        :style="floatingButtonStyle"
+        :class="[
+          dragState?.moved
+            ? 'rounded-md'
+            : floatingButtonPosition.side === 'right'
+              ? 'rounded-l-md rounded-r-none'
+              : 'rounded-l-none rounded-r-md',
+          dragState?.moved
+            ? 'transition-none'
+            : 'transition-[box-shadow,left,top] duration-200',
+          'group fixed z-40 cursor-grab touch-none shadow-lg hover:shadow-xl active:cursor-grabbing',
+        ]"
         size="icon-lg"
+        @click.capture="handleFloatingButtonClick"
+        @pointerdown="handleFloatingButtonPointerdown"
       >
         <QinIcon
           class="size-4 transition-transform duration-300 group-hover:rotate-90"
@@ -278,7 +464,7 @@ useEventListener(globalThis, 'keydown', handleKeydown);
             <AlertDialogFooter>
               <AlertDialogCancel>{{ $t('common.cancel') }}</AlertDialogCancel>
               <AlertDialogAction
-                class="bg-destructive hover:bg-destructive/90 focus-visible:ring-destructive/20 text-white"
+                class="bg-destructive hover:bg-destructive/90 text-white"
                 @click="handleClearAndLogout"
               >
                 {{ $t('preferences.action.clearConfirm') }}

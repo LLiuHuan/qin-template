@@ -121,7 +121,7 @@ function handleSelect(item: BreadcrumbItem) {
       >
         <BreadcrumbSeparator
           v-if="index > 0"
-          class="text-muted-foreground/50 mx-1.5 shrink-0"
+          class="text-header-muted-foreground/50 mx-1.5 shrink-0"
         />
         <BreadcrumbItem
           :class="{
@@ -134,12 +134,12 @@ function handleSelect(item: BreadcrumbItem) {
         >
           <BreadcrumbEllipsis
             v-if="item.ellipsis"
-            class="text-muted-foreground size-7"
+            class="text-header-muted-foreground size-7"
           />
           <BreadcrumbLink
             v-else-if="index < visibleBreadcrumbs.length - 1"
             as="button"
-            class="flex min-w-0 items-center gap-1.5 px-1 py-1"
+            class="text-header-muted-foreground hover:text-header-foreground flex min-w-0 items-center gap-1.5 px-1 py-1"
             type="button"
             @click="handleSelect(item)"
           >
@@ -152,11 +152,11 @@ function handleSelect(item: BreadcrumbItem) {
           </BreadcrumbLink>
           <BreadcrumbPage
             v-else
-            class="flex min-w-0 items-center gap-1.5 px-1 py-1 font-medium"
+            class="text-header-foreground flex min-w-0 items-center gap-1.5 px-1 py-1 font-medium"
           >
             <QinIcon
               v-if="showIcon && item.icon"
-              class="text-muted-foreground size-4 shrink-0"
+              class="text-header-muted-foreground size-4 shrink-0"
               :icon="item.icon"
             />
             <span class="max-w-44 truncate">{{ item.title }}</span>

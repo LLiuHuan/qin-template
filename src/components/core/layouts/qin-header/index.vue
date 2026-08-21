@@ -30,6 +30,8 @@ interface Props {
   logoSrcDark?: string;
   /** Logo 区域宽度，顶部通栏 + 侧边导航时用于精确对齐侧栏。 */
   logoMinWidth?: number;
+  /** 顶部通栏 + 侧边导航时，Logo 分区应与侧栏使用同一主题。 */
+  logoTheme?: ThemeModeType;
   /** 头部主题。 */
   theme?: ThemeModeType;
   /** 移动端抽屉是否打开。 */
@@ -49,6 +51,7 @@ const props = withDefaults(defineProps<Props>(), {
   logoSrc: undefined,
   logoSrcDark: undefined,
   logoMinWidth: undefined,
+  logoTheme: ThemeModeOptions.Light,
   theme: ThemeModeOptions.Light,
   mobileOpen: false,
   sidebarCollapsed: false,
@@ -76,28 +79,23 @@ const logoStyle = computed((): CSSProperties => {
 <template>
   <!-- Header 外壳：只负责高度、固定方式和左右插槽。 -->
   <header
-    :class="[
-      theme,
-      headerClass,
-      theme === ThemeModeOptions.Dark
-        ? 'border-sidebar-border bg-sidebar text-sidebar-foreground'
-        : 'border-border bg-header text-foreground',
-    ]"
+    :class="[theme, headerClass]"
     :style="{ height: `${height}px` }"
-    class="qin-layout-header shrink-0"
+    class="qin-layout-header border-header-border bg-header text-header-foreground shrink-0 border-b"
   >
     <div class="flex h-full items-center gap-3 px-3">
       <!-- Logo 区域：侧边布局可隐藏，顶部布局默认显示。 -->
       <div
         v-if="showLogo"
-        :class="
+        :class="[
           logoMinWidth
             ? [
-                'border-border -ml-3 h-full overflow-hidden border-r',
+                'qin-layout-header-logo border-sidebar-border bg-sidebar text-sidebar-foreground -ml-3 h-full overflow-hidden border-r',
                 sidebarCollapsed ? 'justify-center' : '',
+                logoTheme,
               ]
-            : ''
-        "
+            : '',
+        ]"
         :style="logoStyle"
         class="flex shrink-0 items-center"
       >
@@ -107,7 +105,7 @@ const logoStyle = computed((): CSSProperties => {
             :src="logoSrc"
             :src-dark="logoSrcDark"
             :text="title"
-            :theme="theme"
+            :theme="logoMinWidth ? logoTheme : theme"
           />
         </slot>
       </div>
@@ -124,7 +122,7 @@ const logoStyle = computed((): CSSProperties => {
                 ? $t('layout.expandSidebar')
                 : $t('layout.collapseSidebar')
         "
-        class="text-muted-foreground hover:bg-accent-hover hover:text-foreground active:scale-95"
+        class="text-header-muted-foreground hover:bg-header-accent hover:text-header-foreground dark:hover:bg-header-accent active:scale-95"
         size="icon"
         type="button"
         variant="ghost"

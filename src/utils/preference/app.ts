@@ -1,21 +1,14 @@
 /**
- * 权限路由来源。
- *
- * frontend 表示使用前端静态路由，backend 表示由后端返回菜单和路由数据。
- */
-const AccessModeOptions = {
-  Backend: 'backend',
-  Frontend: 'frontend',
-} as const;
-
-/**
  * 应用基础偏好。
  *
  * 与布局、顶栏、侧栏等视觉配置分开维护，避免单个配置对象持续膨胀。
  */
 const AppDefaults = {
-  /** 权限路由来源。 */
-  accessMode: AccessModeOptions.Frontend as AccessModeType,
+  /** 登录、注册等认证页面的表单面板位置。 */
+  authPageLayout: 'panel-right' as
+    | 'panel-center'
+    | 'panel-left'
+    | 'panel-right',
   /** 是否显示版本更新检查。 */
   enableCheckUpdates: true,
   /** 版本更新轮询间隔，单位为分钟。 */
@@ -24,8 +17,10 @@ const AppDefaults = {
   enableCopyPreferences: true,
   /** 偏好设置页签导航是否吸顶。 */
   enableStickyPreferencesNavigationBar: true,
+  /** 偏好设置入口位置。 */
+  preferencesButtonPosition: 'floating' as 'floating' | 'header',
   /** 当前语言。 */
-  locale: 'zh-CN',
+  locale: 'zh-CN' as App.I18n.LangType,
   /** 应用名称。 */
   name: 'Qin Admin',
   /** 是否根据当前路由动态更新页面标题。 */
@@ -38,9 +33,7 @@ const AppDefaults = {
   watermarkContent: 'Qin Admin',
 };
 
-type AccessModeType =
-  (typeof AccessModeOptions)[keyof typeof AccessModeOptions];
 type AppPreferenceType = typeof AppDefaults;
 
-export { AccessModeOptions, AppDefaults };
-export type { AccessModeType, AppPreferenceType };
+export { AppDefaults };
+export type { AppPreferenceType };

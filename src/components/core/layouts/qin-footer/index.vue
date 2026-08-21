@@ -24,7 +24,7 @@ withDefaults(defineProps<Props>(), {
   <footer
     :class="{ 'sticky bottom-0 z-20': fixed }"
     :style="{ height: `${height}px` }"
-    class="qin-layout-footer bg-background/95 shrink-0 backdrop-blur"
+    class="qin-layout-footer border-border bg-background/95 shrink-0 border-t backdrop-blur"
   >
     <slot>
       <div

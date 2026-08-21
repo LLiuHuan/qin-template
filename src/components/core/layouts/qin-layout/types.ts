@@ -47,7 +47,6 @@ export interface QinLayoutProps {
   sidebarMixedCollapsed?: boolean;
   sideCollapseWidth?: number;
   navigationAccordion?: boolean;
-  navigationSplit?: boolean;
   navigationStyleType?: 'plain' | 'rounded';
   sidebarAutoActivateChild?: boolean;
   contentInert?: boolean;

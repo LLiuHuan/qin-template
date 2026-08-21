@@ -1,18 +1,10 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
-import { useNow } from '@vueuse/core';
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import { FocusScope } from 'reka-ui';
 
 import { QinIcon } from '@/components/core/base';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { $t } from '@/locales';
 import { storagePrefix } from '@/utils/storage';
@@ -21,18 +13,20 @@ defineOptions({ name: 'LayoutLockScreen' });
 
 const props = withDefaults(
   defineProps<{
-    appName?: string;
-    locale?: string;
-    timezone?: string;
+    canVerifyPassword?: boolean;
+    userAccount?: string;
     userAvatar?: string;
+    userId?: string;
     userName?: string;
+    verifyPassword?: (password: string) => Promise<boolean>;
   }>(),
   {
-    appName: 'Qin Admin',
-    locale: 'zh-CN',
-    timezone: 'Asia/Shanghai',
+    canVerifyPassword: false,
+    userAccount: undefined,
     userAvatar: undefined,
+    userId: undefined,
     userName: undefined,
+    verifyPassword: undefined,
   },
 );
 
@@ -43,166 +37,148 @@ const emit = defineEmits<{
 
 const LEGACY_STORAGE_KEY = 'qin-admin:lock-screen';
 const STORAGE_KEY = `${storagePrefix}lock-screen`;
-const setupOpen = ref(false);
 const locked = ref(false);
-const setupPassword = ref('');
 const unlockPassword = ref('');
-const passwordDigest = ref('');
-const setupError = ref('');
 const unlockError = ref('');
-const now = useNow({ interval: 1000 });
+const unlockPasswordVisible = ref(false);
+const unlockShaking = ref(false);
+const unlocking = ref(false);
+let shakeTimer: ReturnType<typeof setTimeout> | undefined;
 
 const displayedUserName = computed(
   () => props.userName?.trim() || $t('lock.defaultUser'),
 );
 const userInitial = computed(() => displayedUserName.value.slice(0, 1));
-const formattedTime = computed(() =>
-  new Intl.DateTimeFormat(props.locale, {
-    hour: '2-digit',
-    hour12: false,
-    minute: '2-digit',
-    second: '2-digit',
-    timeZone: props.timezone,
-  }).format(now.value),
-);
-const formattedDate = computed(() =>
-  new Intl.DateTimeFormat(props.locale, {
-    dateStyle: 'full',
-    timeZone: props.timezone,
-  }).format(now.value),
-);
 
-/** 只保存密码摘要，避免在会话存储中留下可直接读取的明文密码。 */
-async function createDigest(value: string) {
-  const bytes = new TextEncoder().encode(value);
-  const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes);
-  return Array.from(new Uint8Array(digest))
-    .map((byte) => byte.toString(16).padStart(2, '0'))
-    .join('');
-}
-
-function readSessionValue(key: string): string | null {
+function readLocalValue(key: string): string | null {
   try {
-    return sessionStorage.getItem(key);
+    return localStorage.getItem(key);
   } catch {
     return null;
   }
 }
 
-function writeSessionValue(key: string, value: string): void {
+function writeLocalValue(key: string, value: string): void {
   try {
-    sessionStorage.setItem(key, value);
+    localStorage.setItem(key, value);
   } catch {
-    // 锁屏仍在当前页面内生效，存储不可用时仅无法跨刷新恢复。
+    // 存储不可用时当前页面仍保持锁定，但无法跨刷新恢复。
   }
 }
 
-function removeSessionValue(key: string): void {
+function removeStoredValue(key: string): void {
   try {
+    localStorage.removeItem(key);
     sessionStorage.removeItem(key);
   } catch {
-    // 浏览器禁用会话存储时无需继续处理。
+    // 浏览器禁用存储时无需继续清理。
   }
 }
 
-function persistLockState() {
-  writeSessionValue(
+function persistLockState(): void {
+  writeLocalValue(
     STORAGE_KEY,
-    JSON.stringify({ digest: passwordDigest.value, locked: locked.value }),
+    JSON.stringify({ locked: true, userId: props.userId || undefined }),
   );
 }
 
-function clearLockState() {
+function clearLockState(): void {
   locked.value = false;
-  passwordDigest.value = '';
-  setupPassword.value = '';
+  unlocking.value = false;
   unlockPassword.value = '';
-  setupError.value = '';
   unlockError.value = '';
-  removeSessionValue(STORAGE_KEY);
+  unlockPasswordVisible.value = false;
+  removeStoredValue(STORAGE_KEY);
+  removeStoredValue(LEGACY_STORAGE_KEY);
 }
 
-/** 由顶栏按钮或全局快捷键调用，弹出密码设置窗口。 */
-function requestLock() {
+/** 顶栏按钮或全局快捷键触发后立即锁定，不再创建独立的前端锁屏密码。 */
+function requestLock(): void {
   if (locked.value) return;
-  setupPassword.value = '';
-  setupError.value = '';
-  setupOpen.value = true;
-}
-
-async function confirmLock() {
-  const password = setupPassword.value.trim();
-  if (!password) {
-    setupError.value = $t('lock.passwordRequired');
-    return;
-  }
-  if (password.length < 4) {
-    setupError.value = $t('lock.passwordTooShort');
-    return;
-  }
-
-  try {
-    passwordDigest.value = await createDigest(password);
-  } catch {
-    setupError.value = $t('lock.storageError');
-    return;
-  }
+  unlockPassword.value = '';
+  unlockError.value = '';
+  unlockPasswordVisible.value = false;
   locked.value = true;
-  setupOpen.value = false;
-  setupPassword.value = '';
   persistLockState();
 }
 
-async function unlock() {
+/** 密码错误时重启动画，让连续输错也有明确反馈。 */
+async function shakeUnlockForm(): Promise<void> {
+  unlockShaking.value = false;
+  await nextTick();
+  unlockShaking.value = true;
+  if (shakeTimer) clearTimeout(shakeTimer);
+  shakeTimer = setTimeout(() => {
+    unlockShaking.value = false;
+  }, 420);
+}
+
+/**
+ * 使用当前账号的真实登录密码重新认证。
+ * 具体接口由 SessionStore 的认证适配器负责，锁屏组件不感知后端协议。
+ */
+async function unlock(): Promise<void> {
+  if (!props.canVerifyPassword || !props.verifyPassword) {
+    unlockError.value = $t('lock.reauthenticationRequired');
+    return;
+  }
   if (!unlockPassword.value) {
     unlockError.value = $t('lock.passwordRequired');
     return;
   }
 
-  let digest = '';
+  unlocking.value = true;
+  unlockError.value = '';
   try {
-    digest = await createDigest(unlockPassword.value);
+    const verified = await props.verifyPassword(unlockPassword.value);
+    if (!verified) {
+      unlockError.value = $t('lock.passwordError');
+      unlockPassword.value = '';
+      void shakeUnlockForm();
+      return;
+    }
+    clearLockState();
   } catch {
     unlockError.value = $t('lock.verifyError');
-    return;
+  } finally {
+    unlocking.value = false;
   }
-  if (digest !== passwordDigest.value) {
-    unlockError.value = $t('lock.passwordError');
-    unlockPassword.value = '';
-    return;
-  }
-  clearLockState();
 }
 
-function handleLogout() {
+function handleLogout(): void {
   clearLockState();
   emit('logout');
 }
 
 /**
- * 在组件首次渲染前恢复锁屏状态，避免刷新页面时先短暂露出后台内容。
- * 会话数据损坏时直接清理，不让异常状态阻断应用启动。
+ * 恢复与当前账号匹配的持久锁定状态。
+ * 旧版会话摘要含有 digest 时也只恢复 locked 标记，不再使用前端摘要验密。
  */
-function restoreLockState() {
+function restoreLockState(): void {
   try {
     const storedValue =
-      readSessionValue(STORAGE_KEY) ??
-      readSessionValue(LEGACY_STORAGE_KEY) ??
-      '{}';
+      readLocalValue(STORAGE_KEY) ??
+      readLocalValue(LEGACY_STORAGE_KEY) ??
+      sessionStorage.getItem(STORAGE_KEY) ??
+      sessionStorage.getItem(LEGACY_STORAGE_KEY);
+    if (!storedValue) return;
+
     const stored = JSON.parse(storedValue) as {
-      digest?: string;
       locked?: boolean;
+      userId?: string;
     };
-    if (stored.locked && stored.digest) {
-      passwordDigest.value = stored.digest;
+    const belongsToCurrentUser =
+      !stored.userId || !props.userId || stored.userId === props.userId;
+    if (stored.locked && belongsToCurrentUser) {
       locked.value = true;
-      writeSessionValue(STORAGE_KEY, storedValue);
+      persistLockState();
+    } else {
+      removeStoredValue(STORAGE_KEY);
     }
-    if (LEGACY_STORAGE_KEY !== STORAGE_KEY) {
-      removeSessionValue(LEGACY_STORAGE_KEY);
-    }
+    removeStoredValue(LEGACY_STORAGE_KEY);
   } catch {
-    removeSessionValue(STORAGE_KEY);
+    removeStoredValue(STORAGE_KEY);
+    removeStoredValue(LEGACY_STORAGE_KEY);
   }
 }
 
@@ -210,49 +186,14 @@ restoreLockState();
 
 watch(locked, (value) => emit('update:locked', value), { immediate: true });
 
+onBeforeUnmount(() => {
+  if (shakeTimer) clearTimeout(shakeTimer);
+});
+
 defineExpose({ clearLockState, requestLock });
 </script>
 
 <template>
-  <Dialog v-model:open="setupOpen">
-    <DialogContent class="sm:max-w-105">
-      <DialogHeader>
-        <div
-          class="bg-primary/10 text-primary mb-1 flex size-10 items-center justify-center rounded-xl"
-        >
-          <QinIcon class="size-5" icon="lucide:lock-keyhole" />
-        </div>
-        <DialogTitle>{{ $t('lock.title') }}</DialogTitle>
-        <DialogDescription>
-          {{ $t('lock.description') }}
-        </DialogDescription>
-      </DialogHeader>
-      <form class="space-y-2" @submit.prevent="confirmLock">
-        <Input
-          v-model="setupPassword"
-          :aria-label="$t('lock.setupAria')"
-          autocomplete="new-password"
-          autofocus
-          :placeholder="$t('lock.passwordPlaceholder')"
-          type="password"
-          @update:model-value="setupError = ''"
-        />
-        <p v-if="setupError" class="text-destructive text-xs">
-          {{ setupError }}
-        </p>
-      </form>
-      <DialogFooter>
-        <Button variant="outline" @click="setupOpen = false">
-          {{ $t('common.cancel') }}
-        </Button>
-        <Button @click="confirmLock">
-          <QinIcon class="size-4" icon="lucide:lock" />
-          {{ $t('lock.confirm') }}
-        </Button>
-      </DialogFooter>
-    </DialogContent>
-  </Dialog>
-
   <Transition
     enter-active-class="transition duration-300 ease-out"
     enter-from-class="opacity-0"
@@ -261,97 +202,154 @@ defineExpose({ clearLockState, requestLock });
   >
     <div
       v-if="locked"
-      class="bg-background fixed inset-0 z-[100] flex min-h-dvh overflow-auto"
+      class="art-lock-screen qin-theme-grid-background fixed inset-0 z-[100] flex min-h-dvh items-center justify-center overflow-auto p-5"
     >
-      <div
-        class="from-primary/15 via-background to-background relative hidden flex-1 overflow-hidden bg-gradient-to-br lg:block"
-      >
-        <div
-          class="bg-primary/10 absolute -top-24 -left-24 size-96 rounded-full blur-3xl"
-        ></div>
-        <div
-          class="bg-primary/10 absolute right-10 bottom-10 size-72 rounded-full blur-3xl"
-        ></div>
-        <div class="relative flex h-full flex-col justify-between p-12">
-          <div class="flex items-center gap-3 text-lg font-semibold">
-            <span
-              class="bg-primary text-primary-foreground flex size-9 items-center justify-center rounded-xl shadow-sm"
-            >
-              Q
-            </span>
-            {{ appName }}
-          </div>
-          <div>
-            <p class="text-foreground text-6xl font-light tracking-tight">
-              {{ formattedTime }}
-            </p>
-            <p class="text-muted-foreground mt-4 text-lg">
-              {{ formattedDate }}
-            </p>
-          </div>
-          <p class="text-muted-foreground text-sm">
-            {{ $t('lock.locked') }}
-          </p>
-        </div>
-      </div>
-
-      <main
-        class="bg-background flex w-full items-center justify-center p-6 lg:w-[480px]"
-      >
-        <form class="w-full max-w-sm" @submit.prevent="unlock">
-          <div class="mb-8 flex flex-col items-center text-center">
-            <Avatar class="ring-background size-20 shadow-md ring-4">
-              <AvatarImage
-                v-if="userAvatar"
-                :alt="displayedUserName"
-                :src="userAvatar"
-              />
-              <AvatarFallback class="bg-primary/10 text-primary text-2xl">
-                {{ userInitial }}
-              </AvatarFallback>
-            </Avatar>
-            <h1 class="mt-5 text-xl font-semibold">{{ displayedUserName }}</h1>
-            <p class="text-muted-foreground mt-1 text-sm">
-              {{ $t('lock.prompt') }}
-            </p>
-          </div>
-
-          <div class="space-y-2">
-            <div class="relative">
-              <QinIcon
-                class="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
-                icon="lucide:key-round"
-              />
-              <Input
-                v-model="unlockPassword"
-                :aria-label="$t('lock.unlockAria')"
-                autocomplete="current-password"
-                autofocus
-                class="h-11 pl-9"
-                :placeholder="$t('lock.passwordRequired')"
-                type="password"
-                @update:model-value="unlockError = ''"
-              />
-            </div>
-            <p v-if="unlockError" class="text-destructive text-xs">
-              {{ unlockError }}
-            </p>
-          </div>
-
-          <Button class="mt-4 h-11 w-full" type="submit">
-            <QinIcon class="size-4" icon="lucide:unlock" />
-            {{ $t('lock.unlock') }}
-          </Button>
-          <Button
-            class="text-muted-foreground mt-2 w-full"
-            type="button"
-            variant="ghost"
-            @click="handleLogout"
+      <!-- 锁定期间循环约束键盘焦点，避免焦点进入遮罩后的设置与布局控件。 -->
+      <FocusScope as-child loop trapped>
+        <section
+          :aria-label="$t('header.lockScreen')"
+          aria-modal="true"
+          class="art-lock-content relative z-10 flex w-full max-w-80 flex-col items-center"
+          role="dialog"
+        >
+          <form
+            :class="{ 'animate-lock-shake': unlockShaking }"
+            class="w-full px-2.5"
+            @submit.prevent="unlock"
           >
-            {{ $t('user.logout') }}
-          </Button>
-        </form>
-      </main>
+            <!-- 为浏览器密码管理器提供账号上下文，不在视觉界面重复展示账号。 -->
+            <input
+              autocomplete="username"
+              name="username"
+              type="hidden"
+              :value="userAccount || displayedUserName"
+            />
+            <div class="flex flex-col items-center text-center">
+              <Avatar class="mt-5 size-16 shadow-sm">
+                <AvatarImage
+                  v-if="userAvatar"
+                  :alt="displayedUserName"
+                  :src="userAvatar"
+                />
+                <AvatarFallback class="bg-primary/10 text-primary text-2xl">
+                  {{ userInitial }}
+                </AvatarFallback>
+              </Avatar>
+              <h1 class="mt-3 mb-3.5 text-base font-medium">
+                {{ displayedUserName }}
+              </h1>
+            </div>
+
+            <div class="mt-5 space-y-2">
+              <div class="relative">
+                <Input
+                  v-model="unlockPassword"
+                  :aria-label="$t('lock.unlockAria')"
+                  autocomplete="current-password"
+                  class="bg-background/75 h-10 pr-10 shadow-sm backdrop-blur-sm"
+                  :disabled="unlocking || !canVerifyPassword"
+                  :placeholder="$t('lock.prompt')"
+                  :type="unlockPasswordVisible ? 'text' : 'password'"
+                  @update:model-value="unlockError = ''"
+                />
+                <button
+                  :aria-label="
+                    unlockPasswordVisible
+                      ? $t('lock.hidePassword')
+                      : $t('lock.showPassword')
+                  "
+                  class="text-muted-foreground hover:text-foreground absolute top-1/2 right-1 flex size-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md transition-colors disabled:pointer-events-none disabled:opacity-50"
+                  :disabled="unlocking || !canVerifyPassword"
+                  type="button"
+                  @click="unlockPasswordVisible = !unlockPasswordVisible"
+                >
+                  <QinIcon
+                    class="size-4"
+                    :icon="
+                      unlockPasswordVisible ? 'lucide:eye-off' : 'lucide:eye'
+                    "
+                  />
+                </button>
+              </div>
+              <p
+                v-if="unlockError || !canVerifyPassword"
+                class="text-destructive text-xs leading-5"
+                role="alert"
+              >
+                {{ unlockError || $t('lock.reauthenticationRequired') }}
+              </p>
+            </div>
+
+            <Button
+              class="mt-2 h-10 w-full"
+              :disabled="unlocking || !canVerifyPassword"
+              type="submit"
+            >
+              {{ unlocking ? $t('lock.verifying') : $t('lock.unlock') }}
+            </Button>
+            <Button
+              class="text-muted-foreground hover:text-primary mt-2.5 w-full hover:bg-transparent"
+              type="button"
+              variant="ghost"
+              @click="handleLogout"
+            >
+              {{ $t('lock.relogin') }}
+            </Button>
+          </form>
+        </section>
+      </FocusScope>
     </div>
   </Transition>
 </template>
+
+<style scoped>
+.animate-lock-shake {
+  animation: lock-shake 0.4s ease-in-out;
+}
+
+/* 保留 art-design 的无卡片结构，背景与登录页共用主题网格。 */
+.art-lock-content {
+  animation: lock-panel-enter 0.3s ease-out;
+}
+
+@keyframes lock-panel-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes lock-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+
+  25% {
+    transform: translateX(-8px);
+  }
+
+  50% {
+    transform: translateX(8px);
+  }
+
+  75% {
+    transform: translateX(-4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-lock-shake {
+    animation: none;
+  }
+
+  .art-lock-content {
+    animation: none;
+  }
+}
+</style>

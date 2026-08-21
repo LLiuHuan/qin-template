@@ -1,9 +1,14 @@
-import { computed, onScopeDispose, reactive, ref, watch } from 'vue';
+import { computed, onScopeDispose, reactive, watch } from 'vue';
+import { useClipboard, usePreferredDark } from '@vueuse/core';
 import { defineStore } from 'pinia';
 
 import type { PreferenceType } from '@/utils/preference';
 import { storagePrefix } from '@/utils/storage';
-import { PreferenceDefaults, ThemeModeOptions } from '@/utils/preference';
+import {
+  isTransitionPreset,
+  PreferenceDefaults,
+  ThemeModeOptions,
+} from '@/utils/preference';
 
 type PreferenceSection = keyof PreferenceType;
 type PreferencePatch = {
@@ -15,13 +20,31 @@ function createDefaultPreferences(): PreferenceType {
   return structuredClone(PreferenceDefaults);
 }
 
+function isPreferenceSection(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * 判断持久化字段能否沿用。
+ *
+ * 当前偏好模型只包含基础值；同类型的自定义颜色、名称等配置应继续保留，类型
+ * 不匹配或非法数值则回退到默认值，防止损坏缓存进入渲染层。
+ */
+function isCompatiblePreferenceValue(
+  value: unknown,
+  defaultValue: unknown,
+): boolean {
+  if (typeof value !== typeof defaultValue) return false;
+  return typeof value !== 'number' || Number.isFinite(value);
+}
+
 export const useSettingStore = defineStore(
   'settingStore',
   () => {
     const preferences = reactive<PreferenceType>(createDefaultPreferences());
-    const resolvedDark = ref(false);
+    const preferredDark = usePreferredDark();
+    const { copy: copyText } = useClipboard();
     let initialized = false;
-    let mediaQuery: MediaQueryList | undefined;
     let appearanceFrame: number | undefined;
 
     /** Web Storage 被浏览器策略禁用时，迁移逻辑应静默跳过而不是阻断应用启动。 */
@@ -42,7 +65,12 @@ export const useSettingStore = defineStore(
       }
     }
 
-    const isDark = computed(() => resolvedDark.value);
+    const isDark = computed(
+      () =>
+        preferences.theme.mode === ThemeModeOptions.Dark ||
+        (preferences.theme.mode === ThemeModeOptions.Auto &&
+          preferredDark.value),
+    );
     const hasChanged = computed(
       () => JSON.stringify(preferences) !== JSON.stringify(PreferenceDefaults),
     );
@@ -77,22 +105,39 @@ export const useSettingStore = defineStore(
       initialized = true;
 
       /*
-       * 持久化配置可能来自旧版本。仅补齐缺失字段，不覆盖用户已经保存的值，
-       * 这样模板后续新增偏好项时无需为每个字段单独编写迁移。
+       * 持久化配置可能来自旧版本。补齐新增字段、清理已经移除的字段，同时不
+       * 覆盖用户仍然有效的设置，避免每次调整偏好结构都编写独立迁移。
        */
       const defaults = createDefaultPreferences();
+      const preferenceRecord = preferences as unknown as Record<
+        PreferenceSection,
+        unknown
+      >;
       for (const section of Object.keys(defaults) as PreferenceSection[]) {
-        const target = preferences[section] as unknown as Record<
-          string,
-          unknown
-        >;
         const sectionDefaults = defaults[section] as unknown as Record<
           string,
           unknown
         >;
-        for (const [key, value] of Object.entries(sectionDefaults)) {
-          if (target[key] === undefined) target[key] = value;
+        const persistedSection = preferenceRecord[section];
+        if (!isPreferenceSection(persistedSection)) {
+          preferenceRecord[section] = sectionDefaults;
+          continue;
         }
+        const target = persistedSection;
+        for (const [key, value] of Object.entries(sectionDefaults)) {
+          if (!isCompatiblePreferenceValue(target[key], value)) {
+            target[key] = value;
+          }
+        }
+        /* 删除默认配置中已经移除的历史字段，避免重置后仍被判定为有改动。 */
+        for (const key of Object.keys(target)) {
+          if (!(key in sectionDefaults)) delete target[key];
+        }
+      }
+
+      // 清理旧版 fade-scale 或其它无效动画名，避免偏好面板没有选中项。
+      if (!isTransitionPreset(preferences.transition.name)) {
+        preferences.transition.name = defaults.transition.name;
       }
 
       /*
@@ -134,12 +179,17 @@ export const useSettingStore = defineStore(
         legacyContentPaddingMigrationKey,
       );
 
-      mediaQuery = globalThis.matchMedia('(prefers-color-scheme: dark)');
-      mediaQuery.addEventListener('change', applyAppearance);
+      watch(
+        () => [preferences.theme.mode, preferredDark.value],
+        applyThemeMode,
+        {
+          flush: 'sync',
+          immediate: true,
+        },
+      );
 
       watch(
         () => [
-          preferences.theme.mode,
           preferences.theme.primaryColor,
           preferences.theme.radius,
           preferences.theme.fontSize,
@@ -147,8 +197,8 @@ export const useSettingStore = defineStore(
           preferences.accessibility.colorGrayMode,
           preferences.accessibility.colorWeakMode,
         ],
-        applyAppearance,
-        { immediate: true },
+        applyStaticAppearance,
+        { flush: 'sync', immediate: true },
       );
     }
 
@@ -160,26 +210,38 @@ export const useSettingStore = defineStore(
     /** 将偏好设置复制到剪贴板，失败时由调用方展示提示。 */
     async function copyPreferences(): Promise<boolean> {
       try {
-        await globalThis.navigator.clipboard.writeText(serializePreferences());
+        await copyText(serializePreferences());
         return true;
       } catch {
         return false;
       }
     }
 
-    function applyAppearance(): void {
-      const dark =
-        preferences.theme.mode === ThemeModeOptions.Dark ||
-        (preferences.theme.mode === ThemeModeOptions.Auto &&
-          Boolean(mediaQuery?.matches));
-      const root = globalThis.document.documentElement;
-
-      // 主题变量需要立即切换，避免组件自身的 transition-colors 产生拖影或闪空。
+    /** 临时关闭组件自己的颜色过渡，避免与整页主题快照动画互相叠加。 */
+    function suspendAppearanceTransitions(root: HTMLElement): void {
       root.classList.add('theme-changing');
       if (appearanceFrame) cancelAnimationFrame(appearanceFrame);
+      appearanceFrame = requestAnimationFrame(() => {
+        appearanceFrame = requestAnimationFrame(() => {
+          root.classList.remove('theme-changing');
+        });
+      });
+    }
 
-      resolvedDark.value = dark;
+    /** 明暗模式同步写入 DOM，让 View Transition 不必等待异步 watch。 */
+    function applyThemeMode(): void {
+      const dark = isDark.value;
+      const root = globalThis.document.documentElement;
+
+      suspendAppearanceTransitions(root);
       root.classList.toggle('dark', dark);
+      root.style.colorScheme = dark ? 'dark' : 'light';
+    }
+
+    /** 只在对应偏好变化时更新静态外观变量，避免明暗切换重复触发全局样式写入。 */
+    function applyStaticAppearance(): void {
+      const root = globalThis.document.documentElement;
+      suspendAppearanceTransitions(root);
       root.classList.toggle(
         'color-gray',
         preferences.accessibility.colorGrayMode,
@@ -189,7 +251,6 @@ export const useSettingStore = defineStore(
         'color-weak',
         preferences.accessibility.colorWeakMode,
       );
-      root.style.colorScheme = dark ? 'dark' : 'light';
       root.style.setProperty('--primary', preferences.theme.primaryColor);
       root.style.setProperty(
         '--sidebar-primary',
@@ -198,16 +259,9 @@ export const useSettingStore = defineStore(
       root.style.setProperty('--ring', preferences.theme.primaryColor);
       root.style.setProperty('--radius', `${preferences.theme.radius}rem`);
       root.style.fontSize = `${preferences.theme.fontSize}px`;
-
-      appearanceFrame = requestAnimationFrame(() => {
-        appearanceFrame = requestAnimationFrame(() => {
-          root.classList.remove('theme-changing');
-        });
-      });
     }
 
     onScopeDispose(() => {
-      mediaQuery?.removeEventListener('change', applyAppearance);
       if (appearanceFrame) cancelAnimationFrame(appearanceFrame);
       document.documentElement.classList.remove('theme-changing');
       document.documentElement.classList.remove('simple-mode');
