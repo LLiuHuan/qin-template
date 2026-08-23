@@ -1,11 +1,13 @@
-import { computed, onScopeDispose, reactive, watch } from 'vue';
+import { computed, onScopeDispose, reactive, ref, watch } from 'vue';
 import { useClipboard, usePreferredDark } from '@vueuse/core';
 import { defineStore } from 'pinia';
 
 import type { PreferenceType } from '@/utils/preference';
-import { storagePrefix } from '@/utils/storage';
+import { overridesPreferences } from '@/preferences';
+import { generateStorageKey, storagePrefix } from '@/utils/storage';
 import {
   isTransitionPreset,
+  mergePreferences,
   PreferenceDefaults,
   ThemeModeOptions,
 } from '@/utils/preference';
@@ -15,13 +17,47 @@ type PreferencePatch = {
   [K in PreferenceSection]?: Partial<PreferenceType[K]>;
 };
 
-/** 深拷贝默认值，避免重置时修改默认配置对象本身。 */
-function createDefaultPreferences(): PreferenceType {
-  return structuredClone(PreferenceDefaults);
+const InitialPreferences = mergePreferences(
+  PreferenceDefaults,
+  overridesPreferences,
+);
+
+/** 深拷贝初始值，避免重置时修改默认配置对象本身。 */
+function createInitialPreferences(): PreferenceType {
+  return structuredClone(InitialPreferences);
 }
+
+/** 配置内容变化时生成稳定标识，用于识别代码配置和浏览器缓存是否一致。 */
+function createPreferenceFingerprint(value: PreferenceType): string {
+  const source = JSON.stringify(value);
+  let hash = 2_166_136_261;
+  for (let index = 0; index < source.length; index += 1) {
+    hash ^= source.charCodeAt(index);
+    hash = Math.imul(hash, 16_777_619);
+  }
+  return (hash >>> 0).toString(36);
+}
+
+const InitialPreferenceFingerprint =
+  createPreferenceFingerprint(InitialPreferences);
 
 function isPreferenceSection(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** 兼容引入配置指纹前保存的 Pinia 数据；旧缓存必须重新建立配置基线。 */
+function hasPersistedPreferenceFingerprint(): boolean {
+  try {
+    const raw = localStorage.getItem(generateStorageKey('settingStore'));
+    if (!raw) return true;
+    const value: unknown = JSON.parse(raw);
+    return (
+      isPreferenceSection(value) &&
+      typeof value.preferenceConfigFingerprint === 'string'
+    );
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -41,7 +77,8 @@ function isCompatiblePreferenceValue(
 export const useSettingStore = defineStore(
   'settingStore',
   () => {
-    const preferences = reactive<PreferenceType>(createDefaultPreferences());
+    const preferences = reactive<PreferenceType>(createInitialPreferences());
+    const preferenceConfigFingerprint = ref(InitialPreferenceFingerprint);
     const preferredDark = usePreferredDark();
     const { copy: copyText } = useClipboard();
     let initialized = false;
@@ -72,7 +109,7 @@ export const useSettingStore = defineStore(
           preferredDark.value),
     );
     const hasChanged = computed(
-      () => JSON.stringify(preferences) !== JSON.stringify(PreferenceDefaults),
+      () => JSON.stringify(preferences) !== JSON.stringify(InitialPreferences),
     );
 
     /**
@@ -88,9 +125,17 @@ export const useSettingStore = defineStore(
 
     /** 恢复所有框架默认设置。 */
     function resetPreferences(): void {
-      const defaults = createDefaultPreferences();
+      const defaults = createInitialPreferences();
       for (const section of Object.keys(defaults) as PreferenceSection[]) {
-        Object.assign(preferences[section], defaults[section]);
+        const target = preferences[section] as unknown as Record<
+          string,
+          unknown
+        >;
+        const source = defaults[section] as unknown as Record<string, unknown>;
+        for (const key of Object.keys(target)) {
+          if (!(key in source)) delete target[key];
+        }
+        Object.assign(target, source);
       }
     }
 
@@ -105,10 +150,22 @@ export const useSettingStore = defineStore(
       initialized = true;
 
       /*
+       * 项目覆盖配置发生变化时，以新的代码配置作为基线。这样把复制结果粘贴
+       * 到 src/preferences.ts 后，旧的持久化 Store 不会继续覆盖新配置。
+       */
+      if (
+        !hasPersistedPreferenceFingerprint() ||
+        preferenceConfigFingerprint.value !== InitialPreferenceFingerprint
+      ) {
+        resetPreferences();
+        preferenceConfigFingerprint.value = InitialPreferenceFingerprint;
+      }
+
+      /*
        * 持久化配置可能来自旧版本。补齐新增字段、清理已经移除的字段，同时不
        * 覆盖用户仍然有效的设置，避免每次调整偏好结构都编写独立迁移。
        */
-      const defaults = createDefaultPreferences();
+      const defaults = createInitialPreferences();
       const preferenceRecord = preferences as unknown as Record<
         PreferenceSection,
         unknown
@@ -202,9 +259,34 @@ export const useSettingStore = defineStore(
       );
     }
 
-    /** 将当前偏好设置序列化，便于复制到项目默认配置。 */
+    /**
+     * 复制相对框架默认值的完整项目配置。
+     *
+     * 即使 src/preferences.ts 已有覆盖项，再次复制后也可以整体替换函数参数，
+     * 不会因为只复制本次改动而丢失之前的项目配置。
+     */
     function serializePreferences(): string {
-      return JSON.stringify(preferences, undefined, 2);
+      const diff: Record<string, Record<string, unknown>> = {};
+      for (const section of Object.keys(
+        PreferenceDefaults,
+      ) as PreferenceSection[]) {
+        const currentSection = preferences[section] as unknown as Record<
+          string,
+          unknown
+        >;
+        const defaultSection = PreferenceDefaults[section] as unknown as Record<
+          string,
+          unknown
+        >;
+        const sectionDiff = Object.fromEntries(
+          Object.entries(currentSection).filter(
+            ([key, value]) =>
+              JSON.stringify(value) !== JSON.stringify(defaultSection[key]),
+          ),
+        );
+        if (Object.keys(sectionDiff).length) diff[section] = sectionDiff;
+      }
+      return JSON.stringify(diff, undefined, 2);
     }
 
     /** 将偏好设置复制到剪贴板，失败时由调用方展示提示。 */
@@ -269,6 +351,7 @@ export const useSettingStore = defineStore(
 
     return {
       preferences,
+      preferenceConfigFingerprint,
       hasChanged,
       isDark,
       copyPreferences,
@@ -278,5 +361,9 @@ export const useSettingStore = defineStore(
       serializePreferences,
     };
   },
-  { persist: true },
+  {
+    persist: {
+      pick: ['preferenceConfigFingerprint', 'preferences'],
+    },
+  },
 );

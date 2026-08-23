@@ -69,6 +69,29 @@ const timezoneOptions = [
       </Select>
     </SettingItem>
     <SettingSwitch
+      v-model="preferences.app.enableRefreshToken"
+      :label="$t('setting.enableRefreshToken')"
+    />
+    <SettingItem :label="$t('setting.loginExpiredMode')">
+      <Select v-model="preferences.app.loginExpiredMode">
+        <SelectTrigger
+          :aria-label="$t('setting.loginExpiredMode')"
+          class="w-36 text-xs"
+          size="sm"
+        >
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="page">
+            {{ $t('setting.loginExpiredPage') }}
+          </SelectItem>
+          <SelectItem value="modal">
+            {{ $t('setting.loginExpiredModal') }}
+          </SelectItem>
+        </SelectContent>
+      </Select>
+    </SettingItem>
+    <SettingSwitch
       v-model="preferences.app.dynamicTitle"
       :label="$t('setting.dynamicTitle')"
     />

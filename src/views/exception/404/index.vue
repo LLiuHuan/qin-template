@@ -2,8 +2,15 @@
 import { useRouter } from 'vue-router';
 import { QinIcon } from '@/components/core/base';
 import { Button } from '@/components/ui/button';
+import { useSettingStore } from '@/store/modules/setting';
+import { resolveInternalRoute } from '@/utils/router/navigation';
 
 const router = useRouter();
+const { preferences } = useSettingStore();
+
+function backHome(): void {
+  void router.replace(resolveInternalRoute(preferences.app.defaultHomePath));
+}
 </script>
 
 <template>
@@ -20,7 +27,7 @@ const router = useRouter();
       <p class="text-muted-foreground mt-3 text-sm">
         {{ $t('exception.notFoundDescription') }}
       </p>
-      <Button class="mt-6" type="button" @click="router.replace('/dashboard')">
+      <Button class="mt-6" type="button" @click="backHome">
         {{ $t('exception.backWorkspace') }}
       </Button>
     </div>

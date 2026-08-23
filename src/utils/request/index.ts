@@ -5,8 +5,14 @@
  * 类型冲突，请从 `@/utils/request/alova` 导入 Alova 的扩展 API。
  */
 export * from './axios';
-export { AlovaClient, VueHook } from './alova';
+export {
+  AlovaClient,
+  AlovaResponseError,
+  createAlovaFetchJsonParser,
+  VueHook,
+} from './alova';
 export type {
+  AlovaFetchJsonParserOptions,
   AlovaInterceptorDisposer,
   AlovaRequestInterceptor,
   CustomAlovaConfig,

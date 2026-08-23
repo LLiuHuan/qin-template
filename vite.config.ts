@@ -67,6 +67,7 @@ export default ({
               '/api': {
                 target: proxyTarget,
                 changeOrigin: true,
+                rewrite: (path) => path.replace(/^\/api/, ''),
               },
             },
           }

@@ -31,9 +31,11 @@ declare module 'vue-router' {
     activePath?: string;
     /** 可访问角色。 */
     roles?: string[];
-    /** 是否必须存在有效登录会话。 */
-    requiresAuth?: boolean;
     /** 仅允许未登录用户访问，例如登录、注册和找回密码。 */
     guestOnly?: boolean;
+    /** 无需登录和权限初始化即可访问的核心页面。 */
+    ignoreAccess?: boolean;
+    /** 当前会话是否已经成功加载过该页面。 */
+    loaded?: boolean;
   }
 }

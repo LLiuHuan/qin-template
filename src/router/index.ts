@@ -5,24 +5,34 @@ import {
   createWebHashHistory,
   createWebHistory,
 } from 'vue-router';
-import { staticRoutes } from './routers/staticRouters';
-import { configureNProgress } from '@/utils/router';
-import { setupBeforeEachGuard } from './guards/beforeEach';
-import { setupAfterEachGuard } from './guards/afterEach';
+import { configureNProgress, isAuthPath } from '@/utils/router';
+import { registerLoginRedirectHandler } from './core/auth-navigation';
+import { scrollBehavior } from './core/scroll-behavior';
+import { setupRouterGuards } from './guards';
+import { staticRoutes } from './routes/static';
 
-// 创建路由实例
+/** 应用唯一 Router 实例；路由声明、守卫和运行时基础设施分别由子目录维护。 */
 export const router = createRouter({
   history:
     import.meta.env.VITE_ROUTER_HISTORY === 'hash'
       ? createWebHashHistory(import.meta.env.BASE_URL)
       : createWebHistory(import.meta.env.BASE_URL),
   routes: staticRoutes,
+  scrollBehavior,
 });
 
-// 初始化路由
+registerLoginRedirectHandler(async () => {
+  const currentRoute = router.currentRoute.value;
+  if (isAuthPath(currentRoute.path)) return;
+  await router.replace({
+    path: '/auth/login',
+    query: { redirect: currentRoute.fullPath },
+  });
+});
+
+/** 安装导航基础设施后再挂载 Router，确保首次导航也经过完整守卫链。 */
 export function initRouter(app: App<Element>): void {
-  configureNProgress(); // 顶部进度条
-  setupBeforeEachGuard(router); // 路由前置守卫
-  setupAfterEachGuard(router); // 路由后置守卫
+  configureNProgress();
+  setupRouterGuards(router);
   app.use(router);
 }

@@ -1,6 +1,11 @@
 import type { AxiosError, InternalAxiosRequestConfig } from 'axios';
 import type { RequestClient } from './request-client';
-import type { MakeErrorMessageFn, ResponseInterceptorConfig } from './types';
+import type {
+  MakeErrorMessageFn,
+  RequestResponse,
+  ResponseInterceptorConfig,
+  ResponseReturnMode,
+} from './types';
 
 import axios from 'axios';
 
@@ -14,25 +19,61 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 
+class BusinessRequestError extends Error {
+  public readonly code: unknown;
+  public readonly response: RequestResponse;
+
+  constructor(
+    response: RequestResponse,
+    code: unknown,
+    fallbackMessage?: string,
+  ) {
+    const data = response.data;
+    const message =
+      isRecord(data) && typeof data.message === 'string'
+        ? data.message.trim()
+        : '';
+    super(message || fallbackMessage || 'Business request failed');
+    this.name = 'BusinessRequestError';
+    this.code = code;
+    this.response = response;
+  }
+}
+
 export function defaultResponseInterceptor({
   codeField = 'code',
   dataField = 'data',
   successCode = 0,
-}: DefaultResponseInterceptorOptions): ResponseInterceptorConfig {
+}: DefaultResponseInterceptorOptions = {}): ResponseInterceptorConfig {
   return {
     fulfilled(response) {
       const { config, data, status } = response;
       if (config.responseReturn === 'raw') return response;
-      if (status < 200 || status >= 400) throw response;
+      // Axios 默认只会把 2xx 交给 fulfilled，但 validateStatus 可被业务覆盖，
+      // 因此仍需在解包前防止 3xx/4xx 响应被当作正常数据返回。
+      if (status < 200 || status >= 300) {
+        throw new BusinessRequestError(
+          response,
+          undefined,
+          `HTTP request failed (${status})`,
+        );
+      }
       if (config.responseReturn === 'body') return data;
-      if (!isRecord(data)) throw response;
+      if (!isRecord(data)) {
+        throw new BusinessRequestError(
+          response,
+          undefined,
+          'Invalid business response',
+        );
+      }
 
       const successful =
         typeof successCode === 'function'
           ? successCode(data[codeField])
           : data[codeField] === successCode;
-      if (!successful)
-        throw Object.assign(new Error('Business request failed'), { response });
+      if (!successful) {
+        throw new BusinessRequestError(response, data[codeField]);
+      }
       return typeof dataField === 'function'
         ? dataField(data)
         : data[dataField];
@@ -41,10 +82,11 @@ export function defaultResponseInterceptor({
 }
 
 interface AuthenticateInterceptorOptions {
-  client: RequestClient;
+  client: RequestClient<ResponseReturnMode>;
   doReAuthenticate: () => Promise<void>;
   doRefreshToken: () => Promise<string>;
-  enableRefreshToken: boolean;
+  /** 可传 getter，让运行时偏好修改无需重建请求客户端即可生效。 */
+  enableRefreshToken: boolean | (() => boolean);
   formatToken: (token: string) => null | string;
 }
 
@@ -73,7 +115,11 @@ export function authenticateResponseInterceptor({
         | undefined;
       if (axiosError.response?.status !== 401 || !config) throw error;
 
-      if (!enableRefreshToken || config.__isRetryRequest) {
+      const refreshEnabled =
+        typeof enableRefreshToken === 'function'
+          ? enableRefreshToken()
+          : enableRefreshToken;
+      if (!refreshEnabled || config.__isRetryRequest) {
         await reauthenticateOnce();
         throw error;
       }
@@ -119,6 +165,7 @@ export function getHttpErrorMessage(error: unknown): string {
     );
     if (serverMessage) return serverMessage.trim().slice(0, 200);
   }
+  if (error instanceof BusinessRequestError) return error.message;
 
   if (axios.isAxiosError(error)) {
     if (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT') {
@@ -150,3 +197,4 @@ export type {
   AuthenticateInterceptorOptions,
   DefaultResponseInterceptorOptions,
 };
+export { BusinessRequestError };

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { reactive, ref } from 'vue';
+import { computed, reactive, ref } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 
 import { QinIcon } from '@/components/core/base';
@@ -14,6 +14,8 @@ import {
 } from '@/components/ui/tooltip';
 import { $t } from '@/locales';
 import { useSessionStore } from '@/store/modules/session';
+import { useSettingStore } from '@/store/modules/setting';
+import { resolveInternalRoute } from '@/utils/router/navigation';
 import { resolveAuthError } from '../shared/auth-error';
 
 defineOptions({ name: 'LoginPage' });
@@ -21,6 +23,7 @@ defineOptions({ name: 'LoginPage' });
 const route = useRoute();
 const router = useRouter();
 const sessionStore = useSessionStore();
+const { preferences } = useSettingStore();
 const initialAccount =
   typeof route.query.account === 'string' ? route.query.account : '';
 const form = reactive({
@@ -28,7 +31,7 @@ const form = reactive({
   password: '',
   remember: true,
 });
-const submitting = ref(false);
+const submitting = computed(() => sessionStore.loginLoading);
 const errorMessage = ref('');
 const passwordVisible = ref(false);
 const socialProviders = [
@@ -58,14 +61,8 @@ const socialProviders = [
   },
 ] as const;
 
-/** 仅允许站内重定向，避免登录链接被利用跳转到外部站点。 */
-function resolveRedirect(): string {
-  const redirect = route.query.redirect;
-  return typeof redirect === 'string' &&
-    redirect.startsWith('/') &&
-    !redirect.startsWith('//')
-    ? redirect
-    : '/dashboard/overview';
+function resolveRedirect(fallback = preferences.app.defaultHomePath): string {
+  return resolveInternalRoute(route.query.redirect, fallback);
 }
 
 async function handleSubmit(): Promise<void> {
@@ -74,15 +71,15 @@ async function handleSubmit(): Promise<void> {
     return;
   }
 
-  submitting.value = true;
   errorMessage.value = '';
   try {
-    await sessionStore.login({ ...form, account: form.account.trim() });
-    await router.replace(resolveRedirect());
+    const user = await sessionStore.login({
+      ...form,
+      account: form.account.trim(),
+    });
+    await router.replace(resolveRedirect(user.homePath));
   } catch (error) {
     errorMessage.value = resolveAuthError(error);
-  } finally {
-    submitting.value = false;
   }
 }
 

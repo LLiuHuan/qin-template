@@ -2,7 +2,7 @@
 import { reactive, ref } from 'vue';
 import { RouterLink, useRouter } from 'vue-router';
 
-import { registerAccount } from '@/api/auth';
+import { registerAccount } from '@/api/core/auth';
 import { QinIcon } from '@/components/core/base';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';

@@ -7,6 +7,7 @@ import { setupI18n } from './locales';
 import { initStore, store } from './store';
 import { initRouter, router } from './router';
 import { useSessionStore } from './store/modules/session';
+import { registerAccessDirective } from './directives/access';
 
 function reportApplicationError(error: unknown): void {
   if (typeof globalThis.reportError === 'function') {
@@ -29,6 +30,7 @@ async function bootstrap(): Promise<void> {
   app.config.errorHandler = reportApplicationError;
 
   initStore(app);
+  registerAccessDirective(app);
   useSessionStore(store).restoreSession();
   initRouter(app);
   await setupI18n(app);

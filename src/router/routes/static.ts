@@ -1,24 +1,24 @@
 import type { RouteRecordRaw } from 'vue-router';
 
-import { applicationRoutes } from './applicationRoutes';
-
 /**
- * 应用基础路由。
+ * 静态路由：应用启动时立即注册，不依赖用户权限接口。
  *
- * 后台页面统一作为 BasicLayout 的子路由；登录、异常页等独立页面直接挂在根级。
+ * 后台业务页面统一动态挂载到 `BasicLayout`；认证页和异常页保持根级独立，
+ * 确保权限初始化失败时仍然有稳定的承载页面。
  */
 export const staticRoutes: RouteRecordRaw[] = [
   {
     path: '/',
+    name: 'BasicLayout',
     component: () => import('@/layouts/basic/index.vue'),
     redirect: '/dashboard/overview',
     meta: {
       title: 'common.home',
       hideInBreadcrumb: true,
       isHide: true,
-      requiresAuth: true,
     },
-    children: applicationRoutes,
+    // 业务路由由权限守卫按当前账号的角色动态注册。
+    children: [],
   },
   {
     path: '/auth',
@@ -57,6 +57,28 @@ export const staticRoutes: RouteRecordRaw[] = [
         },
       },
     ],
+  },
+  {
+    path: '/exception/403',
+    name: 'Exception403',
+    component: () => import('@/views/exception/403/index.vue'),
+    meta: {
+      title: 'route.forbidden',
+      ignoreAccess: true,
+      isHide: true,
+      isHideTab: true,
+    },
+  },
+  {
+    path: '/exception/500',
+    name: 'Exception500',
+    component: () => import('@/views/exception/500/index.vue'),
+    meta: {
+      title: 'route.serverError',
+      ignoreAccess: true,
+      isHide: true,
+      isHideTab: true,
+    },
   },
   {
     path: '/:pathMatch(.*)*',

@@ -4,7 +4,7 @@ import { onBeforeUnmount, ref, watch } from 'vue';
 import type { Component } from 'vue';
 import type { TransitionPresetType } from '@/utils/preference';
 import { QinIcon } from '@/components/core/base';
-import { navigationLoading } from '@/router/navigation-state';
+import { navigationLoading } from '@/router/core/navigation-state';
 
 defineOptions({ name: 'LayoutContentView' });
 

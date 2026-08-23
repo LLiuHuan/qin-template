@@ -2,7 +2,7 @@
 import { ref } from 'vue';
 import { RouterLink } from 'vue-router';
 
-import { requestPasswordReset } from '@/api/auth';
+import { requestPasswordReset } from '@/api/core/auth';
 import { QinIcon } from '@/components/core/base';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';

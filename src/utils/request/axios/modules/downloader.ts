@@ -1,12 +1,16 @@
 import type { RequestClient } from '../request-client';
-import type { RequestClientConfig, RequestResponse } from '../types';
+import type {
+  RequestClientConfig,
+  RequestResponse,
+  ResponseReturnMode,
+} from '../types';
 
 type DownloadRequestConfig = Omit<RequestClientConfig, 'responseReturn'> & {
   responseReturn?: 'body' | 'raw';
 };
 
-class FileDownloader {
-  constructor(private readonly client: RequestClient) {}
+class FileDownloader<DefaultMode extends ResponseReturnMode> {
+  constructor(private readonly client: RequestClient<DefaultMode>) {}
 
   public download(
     url: string,
@@ -16,17 +20,17 @@ class FileDownloader {
     url: string,
     config?: DownloadRequestConfig & { responseReturn?: 'body' },
   ): Promise<Blob>;
-  public download<T = Blob>(
+  public download(
     url: string,
     config?: DownloadRequestConfig,
-  ): Promise<T> {
+  ): Promise<Blob | RequestResponse<Blob>> {
     const finalConfig = {
       method: 'GET',
       responseReturn: 'body',
       ...config,
       responseType: 'blob',
     } as DownloadRequestConfig;
-    return this.client.request<T>(url, finalConfig);
+    return this.client.request<Blob, 'body' | 'raw'>(url, finalConfig);
   }
 }
 

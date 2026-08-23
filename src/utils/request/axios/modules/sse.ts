@@ -1,37 +1,30 @@
 import type { Method } from 'axios';
 import type { RequestClient } from '../request-client';
-import type { SseMessage, SseRequestOptions } from '../types';
+import type {
+  ResponseReturnMode,
+  SseMessage,
+  SseRequestOptions,
+} from '../types';
 
-function joinUrl(baseUrl: string | undefined, url: string): string {
-  if (!baseUrl || /^https?:\/\//iu.test(url)) return url;
-  if (/^https?:\/\//iu.test(baseUrl)) return new URL(url, baseUrl).toString();
-  const normalizedBase = baseUrl.replace(/\/+$/u, '');
-  const normalizedUrl = url.replace(/^\/+/, '');
-  return `${normalizedBase}/${normalizedUrl}`;
+function createRequestSignal(
+  signal: AbortSignal | null | undefined,
+  timeout: number | undefined,
+): AbortSignal | undefined {
+  const signals = [signal ?? undefined];
+  if (timeout && timeout > 0) signals.push(AbortSignal.timeout(timeout));
+  const availableSignals = signals.filter(
+    (item): item is AbortSignal => item !== undefined,
+  );
+  if (availableSignals.length === 0) return undefined;
+  if (availableSignals.length === 1) return availableSignals[0];
+  return AbortSignal.any(availableSignals);
 }
 
-function appendQuery(url: string, data: unknown): string {
-  if (data === undefined || data === null) return url;
-
-  const params = new URLSearchParams();
-  if (data instanceof URLSearchParams) {
-    data.forEach((value, key) => params.append(key, value));
-  } else if (typeof data === 'object' && !Array.isArray(data)) {
-    for (const [key, value] of Object.entries(data)) {
-      if (value === undefined || value === null) continue;
-      if (Array.isArray(value)) {
-        value.forEach((item) => params.append(key, String(item)));
-      } else {
-        params.append(key, String(value));
-      }
-    }
-  } else {
-    return url;
-  }
-
-  const query = params.toString();
-  if (!query) return url;
-  return `${url}${url.includes('?') ? '&' : '?'}${query}`;
+function encodeBasicAuthorization(username: string, password: string): string {
+  const bytes = new TextEncoder().encode(`${username}:${password}`);
+  let binary = '';
+  for (const byte of bytes) binary += String.fromCodePoint(byte);
+  return `Basic ${btoa(binary)}`;
 }
 
 function parseEvent(block: string): SseMessage | undefined {
@@ -53,8 +46,8 @@ function parseEvent(block: string): SseMessage | undefined {
   return data.length > 0 || event.event || event.id ? event : undefined;
 }
 
-class SSE {
-  constructor(private readonly client: RequestClient) {}
+class SSE<DefaultMode extends ResponseReturnMode> {
+  constructor(private readonly client: RequestClient<DefaultMode>) {}
 
   public postSSE(url: string, data?: unknown, options?: SseRequestOptions) {
     return this.requestSSE(url, data, { ...options, method: 'POST' });
@@ -65,23 +58,43 @@ class SSE {
     data?: unknown,
     options?: SseRequestOptions,
   ): Promise<void> {
-    const method = (options?.method ?? 'GET') as Method;
-    const axiosConfig = await this.client.resolveRequestConfig(url, method);
-    const headers = new Headers(axiosConfig.headers as HeadersInit);
-    new Headers(options?.headers).forEach((value, key) =>
-      headers.set(key, value),
+    const {
+      body: optionBody,
+      headers: optionHeaders,
+      method: optionMethod,
+      onEnd,
+      onEvent,
+      onMessage,
+      timeout,
+      ...fetchOptions
+    } = options ?? {};
+    const method = (optionMethod ?? 'GET') as Method;
+    const axiosConfig = await this.client.resolveRequestConfig(
+      url,
+      method,
+      data,
     );
+    const headers = new Headers(axiosConfig.headers as HeadersInit);
+    new Headers(optionHeaders).forEach((value, key) => headers.set(key, value));
     if (!headers.has('Accept')) headers.set('Accept', 'text/event-stream');
+    if (axiosConfig.auth && !headers.has('Authorization')) {
+      headers.set(
+        'Authorization',
+        encodeBasicAuthorization(
+          axiosConfig.auth.username,
+          axiosConfig.auth.password,
+        ),
+      );
+    }
 
-    const requestMethod = method.toUpperCase();
-    const requestUrl =
-      !options?.body && ['GET', 'HEAD'].includes(requestMethod)
-        ? appendQuery(joinUrl(this.client.getBaseUrl(), url), data)
-        : joinUrl(this.client.getBaseUrl(), url);
-    let body =
-      ['GET', 'HEAD'].includes(requestMethod) && !options?.body
-        ? undefined
-        : (options?.body ?? (data as BodyInit | null | undefined));
+    const requestMethod = String(axiosConfig.method ?? method).toUpperCase();
+    // getUri 会复用 Axios 的 baseURL、params 和 paramsSerializer 规则。
+    const requestUrl = this.client.instance.getUri(axiosConfig);
+    // Fetch 禁止 GET/HEAD 携带 body；这两类请求的数据已由 resolveRequestConfig
+    // 放入 params，并由 getUri 序列化。
+    let body = ['GET', 'HEAD'].includes(requestMethod)
+      ? undefined
+      : (optionBody ?? (axiosConfig.data as BodyInit | null | undefined));
     const contentType = headers.get('Content-Type')?.toLowerCase() ?? '';
     if (
       body &&
@@ -96,10 +109,18 @@ class SSE {
     }
 
     const response = await fetch(requestUrl, {
-      ...options,
+      ...fetchOptions,
       body,
+      credentials:
+        fetchOptions.credentials ??
+        (axiosConfig.withCredentials ? 'include' : 'same-origin'),
       headers,
-      method,
+      method: requestMethod,
+      signal: createRequestSignal(
+        fetchOptions.signal ??
+          (axiosConfig.signal as AbortSignal | null | undefined),
+        timeout,
+      ),
     });
     if (!response.ok) {
       throw new Error(`HTTP error! status: ${response.status}`, {
@@ -110,18 +131,19 @@ class SSE {
 
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
+    const isEventStream = response.headers
+      .get('content-type')
+      ?.toLowerCase()
+      .includes('text/event-stream');
     let buffer = '';
     try {
       while (true) {
         const { done, value } = await reader.read();
         const content = decoder.decode(value, { stream: !done });
-        // 兼容旧服务端返回的纯文本 chunk；标准 SSE 则等待空行后再派发事件。
-        if (
-          !content.includes('\n') &&
-          !buffer &&
-          !content.startsWith('data:')
-        ) {
-          if (content) options?.onMessage?.(content);
+        // 纯文本流按网络分块回调；标准 SSE 必须持续缓存到空行，不能根据单个
+        // 网络分块猜测格式，否则 `data:` 被拆开时会错误派发残缺消息。
+        if (!isEventStream) {
+          if (content) onMessage?.(content);
           if (done) break;
           continue;
         }
@@ -131,17 +153,17 @@ class SSE {
         for (const block of blocks) {
           const event = parseEvent(block);
           if (!event) continue;
-          options?.onEvent?.(event);
-          options?.onMessage?.(event.data);
+          onEvent?.(event);
+          onMessage?.(event.data);
         }
         if (done) break;
       }
       const event = parseEvent(buffer);
       if (event) {
-        options?.onEvent?.(event);
-        options?.onMessage?.(event.data);
+        onEvent?.(event);
+        onMessage?.(event.data);
       }
-      options?.onEnd?.();
+      onEnd?.();
     } finally {
       reader.releaseLock();
     }

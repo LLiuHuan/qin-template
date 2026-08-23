@@ -7,8 +7,6 @@ interface ImportMetaEnv {
   readonly VITE_API_PROXY_URL?: string;
   readonly VITE_APP_TITLE?: string;
   readonly VITE_GLOB_API_URL?: string;
-  readonly VITE_AUTH_ENABLED?: 'false' | 'true';
-  readonly VITE_AUTH_LOGIN_URL?: string;
   readonly VITE_BASE_URL?: string;
   readonly VITE_DEVTOOLS?: 'false' | 'true';
   readonly VITE_ENABLE_EXAMPLE_ROUTES?: 'false' | 'true';

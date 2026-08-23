@@ -5,6 +5,7 @@ export * from './footer';
 export * from './layout';
 export * from './navigation';
 export * from './preferences';
+export * from './overrides';
 export * from './shortcut';
 export * from './sidebar';
 export * from './theme';

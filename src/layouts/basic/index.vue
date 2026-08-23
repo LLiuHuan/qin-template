@@ -1,10 +1,21 @@
 <script setup lang="ts">
 import { defineAsyncComponent, ref } from 'vue';
+import { useTimeoutFn } from '@vueuse/core';
 
 import LayoutHeaderActions from '@/components/core/layouts/components/layout-header-actions.vue';
 import LayoutCheckUpdates from '@/components/core/layouts/components/layout-check-updates.vue';
 import LayoutLockScreen from '@/components/core/layouts/components/layout-lock-screen.vue';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { QinLayout } from '@/components/core/layouts/qin-layout';
+import { useAccessStore } from '@/store/modules/access';
 import { useBasicLayout } from './hooks/use-basic-layout';
 
 defineOptions({ name: 'BasicLayout' });
@@ -14,9 +25,11 @@ const QinSetting = defineAsyncComponent(
   () => import('@/components/core/layouts/qin-setting/index.vue'),
 );
 const preferencesOpen = ref(false);
+const accessStore = useAccessStore();
 
 const {
   footerText,
+  handleExpiredLogin,
   handleLocaleChange,
   handleLogout,
   handleMenuSelect,
@@ -34,6 +47,15 @@ const {
   sidebarTheme,
   verifyLockPassword,
 } = useBasicLayout();
+const loginSuccessUser = ref(sessionStore.consumeLoginSuccess());
+const { start: startLoginSuccessTimer } = useTimeoutFn(
+  () => {
+    loginSuccessUser.value = undefined;
+  },
+  3500,
+  { immediate: false },
+);
+if (loginSuccessUser.value) startLoginSuccessTimer();
 </script>
 
 <template>
@@ -145,6 +167,23 @@ const {
       />
     </template>
     <template #extra>
+      <AlertDialog :open="accessStore.loginExpired">
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{{
+              $t('user.sessionExpiredTitle')
+            }}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {{ $t('user.sessionExpiredDescription') }}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogAction @click="handleExpiredLogin">
+              {{ $t('user.loginAgain') }}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <QinSetting
         v-model:open="preferencesOpen"
         :show-floating-trigger="
@@ -169,4 +208,21 @@ const {
       />
     </template>
   </QinLayout>
+  <Transition
+    enter-active-class="transition duration-200 ease-out"
+    enter-from-class="translate-y-2 opacity-0"
+    leave-active-class="transition duration-150 ease-in"
+    leave-to-class="translate-y-2 opacity-0"
+  >
+    <div
+      v-if="loginSuccessUser"
+      class="border-border bg-popover text-popover-foreground fixed top-4 right-4 z-[300] w-[min(22rem,calc(100vw-2rem))] rounded-xl border p-4 shadow-lg"
+      role="status"
+    >
+      <p class="text-sm font-semibold">{{ $t('user.loginSuccessTitle') }}</p>
+      <p class="text-muted-foreground mt-1 text-sm">
+        {{ $t('user.loginSuccessDescription', { name: loginSuccessUser }) }}
+      </p>
+    </div>
+  </Transition>
 </template>

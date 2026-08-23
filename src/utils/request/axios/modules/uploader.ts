@@ -1,5 +1,9 @@
 import type { RequestClient } from '../request-client';
-import type { RequestClientConfig } from '../types';
+import type {
+  RequestClientConfig,
+  RequestResult,
+  ResponseReturnMode,
+} from '../types';
 
 type UploadValue = Blob | boolean | number | string | null | undefined;
 type UploadData = Record<string, UploadValue | UploadValue[]> & { file: Blob };
@@ -9,14 +13,14 @@ function appendValue(formData: FormData, key: string, value: UploadValue) {
   formData.append(key, value instanceof Blob ? value : String(value));
 }
 
-class FileUploader {
-  constructor(private readonly client: RequestClient) {}
+class FileUploader<DefaultMode extends ResponseReturnMode> {
+  constructor(private readonly client: RequestClient<DefaultMode>) {}
 
-  public upload<T = unknown>(
+  public upload<T = unknown, Mode extends ResponseReturnMode = DefaultMode>(
     url: string,
     data: UploadData,
-    config?: RequestClientConfig,
-  ): Promise<T> {
+    config?: RequestClientConfig<unknown, Mode>,
+  ): Promise<RequestResult<T, Mode>> {
     const formData = new FormData();
     for (const [key, value] of Object.entries(data)) {
       if (Array.isArray(value)) {
@@ -28,7 +32,7 @@ class FileUploader {
       }
     }
 
-    return this.client.post<T>(url, formData, {
+    return this.client.post<T, Mode>(url, formData, {
       ...config,
       // Axios 浏览器适配器会在该值存在时自动补 multipart boundary。
       headers: { 'Content-Type': 'multipart/form-data', ...config?.headers },

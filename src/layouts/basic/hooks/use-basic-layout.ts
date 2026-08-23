@@ -2,9 +2,9 @@ import { computed, ref, useTemplateRef } from 'vue';
 import { useEventListener } from '@vueuse/core';
 import { useRouter } from 'vue-router';
 
-import { applicationRoutes } from '@/router/routers/applicationRoutes';
 import { i18n } from '@/locales';
 import { useSessionStore } from '@/store/modules/session';
+import { useAccessStore } from '@/store/modules/access';
 import { useSettingStore } from '@/store/modules/setting';
 import { isSupportedLocale } from '@/locales/constants';
 import { useTabbarStore } from '@/store/modules/tabbar';
@@ -22,13 +22,14 @@ interface LockScreenExpose {
 export function useBasicLayout() {
   const router = useRouter();
   const settingStore = useSettingStore();
+  const accessStore = useAccessStore();
   const sessionStore = useSessionStore();
   const tabbarStore = useTabbarStore();
   const preferences = settingStore.preferences;
-  // 语言包实际切换完成后重新生成菜单，避免异步加载期间短暂显示语言键。
+  // 只从已授权路由派生菜单；监听 locale 可在语言包切换后重新解析标题。
   const menus = computed(() => {
     void i18n.global.locale.value;
-    return routesToMenus(applicationRoutes);
+    return routesToMenus(accessStore.accessRoutes);
   });
   const lockScreenRef = useTemplateRef<LockScreenExpose>('lockScreenRef');
   const screenLocked = ref(false);
@@ -58,12 +59,24 @@ export function useBasicLayout() {
     return sessionStore.verifyCurrentPassword(password);
   }
 
-  function handleLogout(): void {
+  async function logoutToLogin(redirect?: string): Promise<void> {
     lockScreenRef.value?.clearLockState();
-    // 退出后清理身份和页签会话，避免下一位用户看到上一会话的页面记录。
-    sessionStore.clearSession();
+    // Store 会在服务端退出失败时仍清理本地身份，避免残留半失效会话。
+    await sessionStore.logout();
     tabbarStore.clearTabs();
-    void router.push('/auth/login');
+    await router.replace({
+      path: '/auth/login',
+      query: redirect ? { redirect } : undefined,
+    });
+  }
+
+  /** 用户主动退出不回跳；登录过期重新认证时保留当前站内地址。 */
+  function handleLogout(): Promise<void> {
+    return logoutToLogin();
+  }
+
+  function handleExpiredLogin(): Promise<void> {
+    return logoutToLogin(router.currentRoute.value.fullPath);
   }
 
   /**
@@ -126,7 +139,7 @@ export function useBasicLayout() {
       event.code === 'KeyQ'
     ) {
       event.preventDefault();
-      handleLogout();
+      void handleLogout();
     }
   }
 
@@ -135,6 +148,7 @@ export function useBasicLayout() {
   return {
     footerText,
     handleLocaleChange,
+    handleExpiredLogin,
     handleLogout,
     handleMenuSelect,
     handleRefresh,

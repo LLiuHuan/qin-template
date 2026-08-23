@@ -1,4 +1,4 @@
-import { AuthRequestError } from '@/api/auth';
+import { AuthRequestError } from '@/api/core/auth';
 import { $t } from '@/locales';
 
 /** 将认证适配器错误转换为当前语言的用户提示。 */

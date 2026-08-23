@@ -33,11 +33,14 @@ src/
 │   ├── core/               # 与组件库无关的框架组件和布局契约
 │   └── ui/                 # shadcn-vue 生成的基础组件
 ├── composables/            # 应用级可组合逻辑和副作用
+├── directives/             # 全局 Vue 指令（如按钮级权限）
 ├── layouts/                # 路由布局；负责组装框架，不承载业务页面
 ├── locales/                # 国际化初始化和语言包
 ├── router/
-│   ├── guards/             # 全局路由守卫
-│   └── routers/            # 基础、应用和开发示例路由
+│   ├── core/               # 动态路由生成、注册和导航基础设施
+│   ├── guards/             # 认证、加载反馈和导航异常守卫
+│   ├── modules/            # 按业务域拆分的本地动态路由
+│   └── routes/             # 静态路由与动态路由聚合入口
 ├── store/modules/          # 按领域拆分的 Pinia Store
 ├── utils/                  # 无业务状态的通用工具和偏好模型
 └── views/                  # 路由页面
@@ -49,11 +52,11 @@ src/
 - `layouts/basic` 负责把偏好、菜单、用户会话和后台布局组合起来。
 - `QinLayout` 是布局渲染入口；布局模式、滚动行为、菜单工具分别位于对应 hooks 中。
 - `components/core` 不直接依赖具体业务；`components/ui` 可由 shadcn-vue 更新或替换。
-- `applicationRoutes.ts` 是后台路由与菜单的唯一数据源，避免维护两份菜单配置。
+- `routes/async.ts` 是本地动态路由和菜单的聚合入口，避免维护两份菜单配置。
 
 ## 路由与菜单
 
-在 `src/router/routers/dashboardRoutes.ts` 中添加正式路由，或按业务域新增路由文件后统一合并到 `applicationRoutes.ts`。菜单由路由元信息自动生成，常用字段包括：
+在 `src/router/modules` 中按业务域维护路由，并通过 `modules/index.ts` 统一导出；`routes/async.ts` 负责按环境组装最终动态路由。菜单由路由元信息自动生成，常用字段包括：
 
 - `title`：菜单、面包屑和页签标题。
 - `icon`：Iconify 图标名。
@@ -78,23 +81,32 @@ src/
 
 ## 登录与用户会话
 
-`src/api/auth.ts` 是认证适配边界，默认请求 `VITE_AUTH_LOGIN_URL`，期望返回：
+认证适配边界位于 `src/api/core`：登录请求 `/auth/login`，用户资料请求 `/user/info`，权限码请求 `/auth/codes`。登录响应支持常见的 `accessToken` 或 `token` 字段以及业务 `data` 包装；页面不直接解析后端响应。
 
-```ts
-interface LoginResult {
-  token: string;
-  user: {
-    id: string;
-    name: string;
-    avatar?: string;
-    description?: string;
-  };
-}
+所有非核心路由默认要求登录，业务路由在会话恢复后按 `frontend`、`backend` 或 `mixed` 模式动态注册。后端路由组件只能映射到 `src/views` 中构建期已知的 Vue 文件，重复名称、核心路径覆盖、非法重定向或缺少渲染目标都会终止权限初始化并进入异常页。混合模式允许后端只返回路由标识和权限信息，再由 `router/modules` 中的同名本地路由补充页面组件。
+
+布局通过 `sessionStore` 读取用户，不在组件内硬编码账号。Token 失效、退出和账号切换都会注销上一会话的动态路由；异步请求返回时也会校验会话版本，避免旧账号的用户信息或菜单写入新会话。
+
+锁屏会持久保持到成功解锁或退出登录，刷新和重新打开页面不会自动跳过。解锁复用当前账号和 `/auth/login` 重新认证，并使用后端返回结果刷新会话；不会在浏览器中保存明文密码或另设一套前端锁屏密码。历史会话缺少登录账号时，需要先重新登录一次。
+
+## 页面与按钮权限
+
+路由权限通过 `meta.roles` 控制；页面内可使用 `useAccess()`、`AccessControl` 或全局 `v-access` 指令消费用户角色和 `/auth/codes` 返回的权限码：
+
+```vue
+<script setup lang="ts">
+import { AccessControl } from '@/components/core/base/access-control';
+</script>
+
+<AccessControl :codes="['user:create']">
+  <Button>新增用户</Button>
+</AccessControl>
+
+<Button v-access:role="['super', 'admin']">编辑</Button>
+<Button v-access:code.all="['user:update', 'user:audit']">审核</Button>
 ```
 
-后端字段不同只需替换该适配器。布局通过 `sessionStore` 读取用户，不在组件内硬编码账号。接入权限系统时，应在路由守卫中完成 token 校验、用户资料恢复和动态路由注册。
-
-锁屏会持久保持到成功解锁或退出登录，刷新和重新打开页面不会自动跳过。解锁复用当前账号和 `VITE_AUTH_LOGIN_URL` 重新认证，并使用后端返回结果刷新会话；不会在浏览器中保存明文密码或另设一套前端锁屏密码。历史会话缺少登录账号时，需要先重新登录一次。
+默认数组语义为满足任意一项，`.all` 或 `strategy="all"` 表示必须全部满足。同时传入 `roles` 和 `codes` 时，两组要求都必须满足。前端权限仅用于界面控制，生产后端仍必须对每个接口独立鉴权。
 
 ## 环境变量
 
@@ -103,8 +115,6 @@ interface LoginResult {
 - `VITE_BASE_URL`：部署基础路径。
 - `VITE_PORT`：开发服务端口。
 - `VITE_API_PROXY_URL`：开发环境 API 代理目标。
-- `VITE_AUTH_ENABLED`：是否启用路由登录校验；生产环境必须为 `true`。
-- `VITE_AUTH_LOGIN_URL`：登录接口地址。
 - `VITE_ROUTER_HISTORY`：`history` 或 `hash`。
 - `VITE_STORAGE_PREFIX`：本地存储命名空间，项目间必须保持唯一。
 - `VITE_ENABLE_EXAMPLE_ROUTES`：是否挂载布局开发用示例路由。
@@ -119,7 +129,7 @@ interface LoginResult {
 ## 生产接入清单
 
 1. 修改应用名称、favicon、存储前缀和接口环境变量。
-2. 替换认证适配器，在现有认证守卫上接入用户资料恢复和业务权限校验。
-3. 将正式业务路由合并到 `applicationRoutes.ts`。
+2. 按真实接口调整 `src/api/core` 认证、用户、权限码和菜单适配器。
+3. 在 `src/router/modules` 中增加正式业务路由，并从模块入口统一导出。
 4. 根据项目要求设置反向代理和 history fallback。
 5. 使用真实生产环境变量执行 `pnpm check`、`pnpm run build` 和 `pnpm preview`，确认资源基础路径、接口地址和服务端 history fallback。

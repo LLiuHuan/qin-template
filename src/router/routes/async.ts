@@ -1,7 +1,10 @@
 import type { RouteRecordRaw } from 'vue-router';
 
-import { dashboardRoute } from './dashboardRoutes';
-import { dashboardExampleChildren, exampleRoutes } from './exampleRoutes';
+import {
+  dashboardExampleChildren,
+  dashboardRoute,
+  exampleRoutes,
+} from '../modules';
 
 /**
  * 是否挂载布局开发用路由。
@@ -12,13 +15,16 @@ import { dashboardExampleChildren, exampleRoutes } from './exampleRoutes';
 const enableExampleRoutes =
   import.meta.env.VITE_ENABLE_EXAMPLE_ROUTES === 'true';
 
+/**
+ * 本地动态路由，也是 frontend 权限模式和未初始化菜单预览的唯一数据源。
+ * 示例模块只在显式开启时加入，避免生产模板携带演示菜单。
+ */
 const dashboardChildren = [
   ...(dashboardRoute.children ?? []),
   ...(enableExampleRoutes ? dashboardExampleChildren : []),
 ];
 
-/** 后台布局实际使用的路由，也是菜单生成的唯一数据源。 */
-export const applicationRoutes: RouteRecordRaw[] = [
+export const asyncRoutes: RouteRecordRaw[] = [
   { ...dashboardRoute, children: dashboardChildren },
   ...(enableExampleRoutes ? exampleRoutes : []),
 ];

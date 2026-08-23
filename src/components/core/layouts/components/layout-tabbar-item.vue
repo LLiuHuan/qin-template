@@ -33,8 +33,8 @@ const itemClass = computed(() => {
       ? 'border-tabbar-border bg-background text-primary'
       : 'border-tabbar-border bg-background text-tabbar-muted-foreground hover:bg-tabbar-accent hover:text-primary',
     chrome: props.active
-      ? 'border-primary/15 bg-primary/10 text-primary shadow-[0_1px_0_0_var(--tabbar)]'
-      : 'text-tabbar-muted-foreground hover:bg-tabbar-accent/80 border-transparent hover:text-primary',
+      ? 'bg-primary/10 text-primary shadow-[0_1px_0_0_var(--tabbar)]'
+      : 'text-tabbar-muted-foreground hover:bg-tabbar-accent/80 hover:text-primary',
     plain: props.active
       ? 'bg-primary/8 text-primary'
       : 'text-tabbar-muted-foreground hover:bg-tabbar-accent/70 hover:text-primary',
@@ -44,7 +44,7 @@ const itemClass = computed(() => {
     brisk:
       'border-tabbar-border after:bg-primary after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:origin-left after:scale-x-0 after:transition-transform after:duration-300 after:ease-out [&:not(:first-child)]:border-l',
     card: 'ml-2 rounded-md border',
-    chrome: 'mx-px rounded-t-lg border border-b-0',
+    chrome: 'mx-px rounded-t-lg',
     plain: 'border-tabbar-border/60 border-r',
   };
 

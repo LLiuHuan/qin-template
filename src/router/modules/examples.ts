@@ -39,6 +39,7 @@ export const exampleRoutes: RouteRecordRaw[] = [
       title: 'route.system',
       icon: 'lucide:settings',
       order: 2,
+      roles: ['super', 'admin'],
     },
     children: [
       {
@@ -56,6 +57,7 @@ export const exampleRoutes: RouteRecordRaw[] = [
           icon: 'lucide:user-round-cog',
           badge: 6,
           order: 2,
+          roles: ['super'],
         },
       },
       {
