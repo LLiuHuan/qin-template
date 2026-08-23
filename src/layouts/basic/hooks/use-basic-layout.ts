@@ -6,6 +6,7 @@ import { applicationRoutes } from '@/router/routers/applicationRoutes';
 import { i18n } from '@/locales';
 import { useSessionStore } from '@/store/modules/session';
 import { useSettingStore } from '@/store/modules/setting';
+import { isSupportedLocale } from '@/locales/constants';
 import { useTabbarStore } from '@/store/modules/tabbar';
 import { ThemeModeOptions } from '@/utils/preference';
 import { routesToMenus } from '@/utils/router';
@@ -80,7 +81,7 @@ export function useBasicLayout() {
   }
 
   function handleLocaleChange(locale: string): void {
-    if (locale !== 'zh-CN' && locale !== 'en-US') return;
+    if (!isSupportedLocale(locale)) return;
     preferences.app.locale = locale;
   }
 

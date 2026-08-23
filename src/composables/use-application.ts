@@ -2,6 +2,7 @@ import { onScopeDispose, watch, watchEffect } from 'vue';
 import { useRoute } from 'vue-router';
 
 import { $t, $te, loadLocaleMessages } from '@/locales';
+import { isSupportedLocale } from '@/locales/constants';
 import { useSettingStore } from '@/store/modules/setting';
 import { useWatermark } from './use-watermark';
 
@@ -32,7 +33,7 @@ export function useApplication(): void {
   watch(
     () => preferences.app.locale,
     (locale) => {
-      if (locale === 'zh-CN' || locale === 'en-US') {
+      if (isSupportedLocale(locale)) {
         void loadLocaleMessages(locale);
       }
     },

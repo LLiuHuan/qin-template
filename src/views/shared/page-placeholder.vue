@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
 
 import { QinIcon } from '@/components/core/base';
+import { useI18n } from '@/locales';
 
 defineOptions({ name: 'PagePlaceholder' });
 
@@ -25,7 +25,7 @@ const title = computed(() => t(props.titleKey));
       class="border-border bg-card overflow-hidden rounded-2xl border shadow-sm"
     >
       <div
-        class="from-primary/10 via-primary/5 grid gap-8 bg-gradient-to-br to-transparent p-7 md:grid-cols-[1fr_auto] md:p-10"
+        class="from-primary/10 via-primary/5 grid gap-8 bg-linear-to-br to-transparent p-7 md:grid-cols-[1fr_auto] md:p-10"
       >
         <div class="flex min-w-0 flex-col justify-center">
           <p

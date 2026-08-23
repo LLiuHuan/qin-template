@@ -8,6 +8,7 @@ import { QinIcon } from '@/components/core/base';
 import { Button } from '@/components/ui/button';
 import { Kbd, KbdGroup } from '@/components/ui/kbd';
 import { $t } from '@/locales';
+import { isSupportedLocale, localeOptions } from '@/locales/constants';
 import LayoutGlobalSearch from './layout-global-search.vue';
 import LayoutHeaderActionButton from './layout-header-action-button.vue';
 import LayoutNotification from './layout-notification.vue';
@@ -21,7 +22,7 @@ withDefaults(
     menus?: FrameworkMenu[];
     dark?: boolean;
     enableSearchShortcut?: boolean;
-    locale?: string;
+    locale?: App.I18n.LangType;
     notifications?: FrameworkNotification[];
     showFullscreen?: boolean;
     showGlobalSearch?: boolean;
@@ -64,7 +65,7 @@ withDefaults(
 );
 
 const emit = defineEmits<{
-  localeChange: [locale: string];
+  localeChange: [locale: App.I18n.LangType];
   lock: [];
   logout: [];
   menuSelect: [path: string];
@@ -78,16 +79,18 @@ const emit = defineEmits<{
 
 const searchOpen = ref(false);
 const { isFullscreen, toggle: toggleFullscreen } = useFullscreen();
-const localeOptions = computed(() => [
-  { label: '简体中文', value: 'zh-CN' },
-  { label: 'English', value: 'en-US' },
-]);
 const timezoneOptions = computed(() => [
   { label: $t('timezone.shanghai'), value: 'Asia/Shanghai' },
   { label: $t('timezone.tokyo'), value: 'Asia/Tokyo' },
   { label: $t('timezone.london'), value: 'Europe/London' },
   { label: $t('timezone.newYork'), value: 'America/New_York' },
 ]);
+
+function handleLocaleSelect(value: string): void {
+  if (isSupportedLocale(value)) {
+    emit('localeChange', value);
+  }
+}
 </script>
 
 <template>
@@ -140,7 +143,7 @@ const timezoneOptions = computed(() => [
         :label="$t('header.language')"
         :model-value="locale"
         :options="localeOptions"
-        @update:model-value="emit('localeChange', $event)"
+        @update:model-value="handleLocaleSelect"
       />
     </span>
     <span v-if="showTimezone" class="hidden xl:inline-flex">

@@ -1,24 +1,21 @@
 import { createI18n, useI18n } from 'vue-i18n';
-import type { Locale } from 'vue-i18n';
-import { unref } from 'vue';
 import type { App } from 'vue';
 import type { ImportLocaleFn, LanguagesType, LocaleMessages } from './typing';
+import { isSupportedLocale } from './constants';
 import { localStg, storageLocalKeys } from '@/utils/storage';
 
 const DEFAULT_LOCALE: LanguagesType = 'zh-CN';
 const FALLBACK_LOCALE: LanguagesType = 'en-US';
-const SUPPORT_LOCALES = [DEFAULT_LOCALE, FALLBACK_LOCALE] as const;
-
-function isSupportLocale(locale: unknown): locale is LanguagesType {
-  return SUPPORT_LOCALES.includes(locale as LanguagesType);
-}
 
 const initialLocale = localStg.get(storageLocalKeys.lang);
+const resolvedInitialLocale = isSupportedLocale(initialLocale)
+  ? initialLocale
+  : DEFAULT_LOCALE;
 
 const i18n = createI18n({
   legacy: false,
   globalInjection: true,
-  locale: isSupportLocale(initialLocale) ? initialLocale : DEFAULT_LOCALE,
+  locale: resolvedInitialLocale,
   fallbackLocale: FALLBACK_LOCALE,
   messages: {},
 });
@@ -30,7 +27,7 @@ const $te = i18n.global.te.bind(i18n.global);
 const baseModules = import.meta.glob<{ default: LocaleMessages }>(
   './langs/*.ts',
 );
-const viewsModules = import.meta.glob<{ default: LocaleMessages }>(
+const pageModules = import.meta.glob<{ default: LocaleMessages }>(
   '../views/**/langs/*.ts',
 );
 
@@ -58,44 +55,46 @@ function mergeLocaleMessages(
   return target;
 }
 
-function loadLocalesMapFromDir() {
-  const localesMap: Record<Locale, ImportLocaleFn> = {};
-
-  for (const lang of SUPPORT_LOCALES) {
-    localesMap[lang] = async () => {
-      let messages: LocaleMessages = {};
-      const baseKey = `./langs/${lang}.ts`;
-
-      if (baseModules[baseKey]) {
-        const baseRes = await baseModules[baseKey]();
-        messages = mergeLocaleMessages(messages, baseRes.default);
-      }
-
-      // Promise.all 保留输入顺序，因此页面包的覆盖顺序不会受网络或磁盘速度影响。
-      const viewLoaders = Object.entries(viewsModules).filter(([path]) =>
-        path.endsWith(`/${lang}.ts`),
-      );
-      viewLoaders.sort(([leftPath], [rightPath]) =>
-        leftPath.localeCompare(rightPath),
-      );
-      const viewResults = await Promise.all(
-        viewLoaders.map(([, loader]) => loader()),
-      );
-      for (const viewResult of viewResults) {
-        messages = mergeLocaleMessages(messages, viewResult.default);
-      }
-
-      return { default: messages };
-    };
-  }
-
-  return localesMap;
+/** 页面语言包只需放入页面模块的 langs 目录，无需在加载器中手动注册。 */
+function collectPageLoaders(lang: LanguagesType): ImportLocaleFn[] {
+  return Object.entries(pageModules)
+    .filter(([path]) => path.endsWith(`/langs/${lang}.ts`))
+    .toSorted(([leftPath], [rightPath]) => leftPath.localeCompare(rightPath))
+    .map(([, loader]) => loader);
 }
 
-const localesMap = loadLocalesMapFromDir();
+// 文件索引在模块初始化时只计算一次，切换语言时直接加载对应列表。
+const pageLoaders: Record<LanguagesType, ImportLocaleFn[]> = {
+  'en-US': collectPageLoaders('en-US'),
+  'zh-CN': collectPageLoaders('zh-CN'),
+};
+
+async function loadLocaleBundle(lang: LanguagesType) {
+  const baseLoader = baseModules[`./langs/${lang}.ts`];
+  if (!baseLoader) {
+    throw new Error(`Missing base locale messages for ${lang}`);
+  }
+
+  // Promise.all 保留输入顺序，排序后的页面包覆盖顺序保持稳定。
+  const localeModules = await Promise.all([
+    baseLoader(),
+    ...pageLoaders[lang].map((loader) => loader()),
+  ]);
+  const messages = localeModules.reduce<LocaleMessages>(
+    (merged, localeModule) => mergeLocaleMessages(merged, localeModule.default),
+    {},
+  );
+
+  return { default: messages };
+}
+
+const localeLoaders: Record<LanguagesType, ImportLocaleFn> = {
+  'en-US': () => loadLocaleBundle('en-US'),
+  'zh-CN': () => loadLocaleBundle('zh-CN'),
+};
 const loadedLocales = new Set<LanguagesType>();
 const loadingLocales = new Map<LanguagesType, Promise<void>>();
-let requestedLocale = unref(i18n.global.locale) as LanguagesType;
+let requestedLocale = resolvedInitialLocale;
 
 function setI18nLanguage(locale: LanguagesType) {
   i18n.global.locale.value = locale;
@@ -104,23 +103,17 @@ function setI18nLanguage(locale: LanguagesType) {
 }
 
 export async function loadLocaleMessages(lang: LanguagesType) {
-  if (!isSupportLocale(lang)) {
+  if (!isSupportedLocale(lang)) {
     return;
   }
 
   requestedLocale = lang;
 
   if (!loadedLocales.has(lang)) {
-    const loader = localesMap[lang];
-
-    if (!loader) {
-      return;
-    }
-
     // 同一语言并发请求复用加载任务，避免重复解析和注册同一份语言包。
     let loading = loadingLocales.get(lang);
     if (!loading) {
-      loading = loader()
+      loading = localeLoaders[lang]()
         .then((res) => {
           i18n.global.setLocaleMessage(lang, res.default);
           loadedLocales.add(lang);
@@ -136,17 +129,12 @@ export async function loadLocaleMessages(lang: LanguagesType) {
     return;
   }
 
-  if (unref(i18n.global.locale) !== lang) {
-    setI18nLanguage(lang);
-  } else {
-    globalThis.document?.documentElement.setAttribute('lang', lang);
-  }
+  setI18nLanguage(lang);
 }
 
 export async function setupI18n(app: App) {
-  await loadLocaleMessages(unref(i18n.global.locale) as LanguagesType);
+  await loadLocaleMessages(resolvedInitialLocale);
   app.use(i18n);
 }
 
 export { $t, $te, i18n, useI18n };
-export type { Locale };

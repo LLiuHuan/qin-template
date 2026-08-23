@@ -1,4 +1,6 @@
-export type LanguagesType = 'en-US' | 'zh-CN';
+import type { SupportedLocale } from './constants';
+
+export type LanguagesType = SupportedLocale;
 
 export interface LocaleMessages {
   [key: string]: LocaleMessages | string;

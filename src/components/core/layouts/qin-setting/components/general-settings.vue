@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useSettingStore } from '@/store/modules/setting';
+import { localeOptions } from '@/locales/constants';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -17,10 +18,6 @@ import SettingTransitionPicker from './setting-transition-picker.vue';
 defineOptions({ name: 'GeneralSettings' });
 
 const preferences = useSettingStore().preferences;
-const localeOptions = [
-  { label: '简体中文', value: 'zh-CN' },
-  { label: 'English', value: 'en-US' },
-] as const;
 const timezoneOptions = [
   'Asia/Shanghai',
   'Asia/Tokyo',

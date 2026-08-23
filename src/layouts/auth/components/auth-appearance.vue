@@ -14,6 +14,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { $t } from '@/locales';
+import { localeOptions } from '@/locales/constants';
 import { useSettingStore } from '@/store/modules/setting';
 import { ThemeColorPresets, ThemeModeOptions } from '@/utils/preference';
 import { runThemeTransition } from '@/utils/ui/theme-transition';
@@ -25,10 +26,6 @@ const preferences = settingStore.preferences;
 const currentColor = computed(() => preferences.theme.primaryColor);
 const currentLocale = computed(() => preferences.app.locale);
 const currentAuthLayout = computed(() => preferences.app.authPageLayout);
-const localeOptions = [
-  { label: '简体中文', value: 'zh-CN' },
-  { label: 'English', value: 'en-US' },
-] as const;
 const authLayoutOptions = computed(
   () =>
     [
