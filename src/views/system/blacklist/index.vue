@@ -1,0 +1,439 @@
+<script setup lang="ts">
+import { computed, onMounted, reactive, ref } from 'vue';
+
+import BlacklistAPI, { BlacklistStatus } from '@/api/core/blacklist';
+import type { BlacklistRecord } from '@/api/core/blacklist';
+import { notify, QinIcon } from '@/components/core/base';
+import { AccessControl } from '@/components/core/base/access-control';
+import {
+  DataPanel,
+  DataTable,
+  PaginationBar,
+  StatusBadge,
+} from '@/components/core/data-view';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { Switch } from '@/components/ui/switch';
+import { $t } from '@/locales';
+
+defineOptions({ name: 'SystemBlacklistPage' });
+
+interface BlacklistFormState {
+  id: number;
+  ip: string;
+  remark: string;
+  status: number;
+}
+
+const loading = ref(false);
+const submitting = ref(false);
+const rows = ref<BlacklistRecord[]>([]);
+const totalCount = ref(0);
+const page = ref(1);
+const pageSize = ref(10);
+const filters = reactive({ ip: '', remark: '', status: '0' });
+
+const dialogVisible = ref(false);
+const form = reactive<BlacklistFormState>(createEmptyForm());
+const isEditing = computed(() => form.id > 0);
+
+const deleteVisible = ref(false);
+const deleteTarget = ref<BlacklistRecord>();
+
+function createEmptyForm(): BlacklistFormState {
+  return { id: 0, ip: '', remark: '', status: BlacklistStatus.Banned };
+}
+
+function formatTimestamp(value?: string): string {
+  if (!value) return '—';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  const pad = (input: number): string => String(input).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(
+    date.getDate(),
+  )} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+async function loadList(): Promise<void> {
+  loading.value = true;
+  try {
+    const status = Number(filters.status);
+    const result = await BlacklistAPI.getListApi({
+      ip: filters.ip,
+      page: page.value,
+      pageSize: pageSize.value,
+      remark: filters.remark,
+      ...(status === 0 ? {} : { status }),
+    });
+    rows.value = result.list;
+    totalCount.value = result.totalCount;
+  } catch {
+    // 请求拦截器已经统一提示错误，保留上一次成功的结果。
+  } finally {
+    loading.value = false;
+  }
+}
+
+function search(): void {
+  page.value = 1;
+  void loadList();
+}
+
+function resetFilters(): void {
+  filters.ip = '';
+  filters.remark = '';
+  filters.status = '0';
+  search();
+}
+
+function changePage(next: number): void {
+  if (next < 1) return;
+  page.value = next;
+  void loadList();
+}
+
+function openCreate(): void {
+  Object.assign(form, createEmptyForm());
+  dialogVisible.value = true;
+}
+
+async function openEdit(row: BlacklistRecord): Promise<void> {
+  try {
+    const detail = await BlacklistAPI.getDetailApi(row.id);
+    Object.assign(form, {
+      id: detail.id,
+      ip: detail.ip ?? '',
+      remark: detail.remark ?? '',
+      status: detail.status,
+    } satisfies BlacklistFormState);
+    dialogVisible.value = true;
+  } catch {
+    // 详情读取失败时保持对话框关闭。
+  }
+}
+
+async function submitForm(): Promise<void> {
+  submitting.value = true;
+  try {
+    await BlacklistAPI.editApi({
+      ip: form.ip.trim(),
+      remark: form.remark.trim(),
+      status: form.status,
+      ...(form.id > 0 ? { id: form.id } : {}),
+    });
+    notify($t('systemBlacklist.saved'));
+    dialogVisible.value = false;
+    await loadList();
+  } catch {
+    // 请求拦截器已经统一提示错误。
+  } finally {
+    submitting.value = false;
+  }
+}
+
+function requestDelete(row: BlacklistRecord): void {
+  deleteTarget.value = row;
+  deleteVisible.value = true;
+}
+
+async function confirmDelete(): Promise<void> {
+  const target = deleteTarget.value;
+  deleteVisible.value = false;
+  deleteTarget.value = undefined;
+  if (!target) return;
+  try {
+    await BlacklistAPI.deleteApi(target.id);
+    notify($t('systemBlacklist.deleted'));
+    await loadList();
+  } catch {
+    // 请求拦截器已经统一提示错误。
+  }
+}
+
+async function toggleStatus(row: BlacklistRecord): Promise<void> {
+  const next =
+    row.status === BlacklistStatus.Banned
+      ? BlacklistStatus.Released
+      : BlacklistStatus.Banned;
+  try {
+    await BlacklistAPI.updateStatusApi(row.id, next);
+    row.status = next;
+    notify($t('systemBlacklist.statusUpdated'));
+  } catch {
+    // 请求拦截器已经统一提示错误。
+  }
+}
+
+onMounted(loadList);
+</script>
+
+<template>
+  <div class="space-y-4">
+    <DataPanel :padded="false">
+      <form class="flex flex-wrap items-end gap-3 p-4" @submit.prevent="search">
+        <label class="flex flex-col gap-1.5 text-sm">
+          <span class="text-muted-foreground">{{
+            $t('systemBlacklist.ip')
+          }}</span>
+          <Input v-model="filters.ip" class="h-9 w-44 font-mono text-xs" />
+        </label>
+        <label class="flex flex-col gap-1.5 text-sm">
+          <span class="text-muted-foreground">
+            {{ $t('systemBlacklist.remark') }}
+          </span>
+          <Input v-model="filters.remark" class="h-9 w-44" />
+        </label>
+        <label class="flex flex-col gap-1.5 text-sm">
+          <span class="text-muted-foreground">
+            {{ $t('systemBlacklist.status') }}
+          </span>
+          <Select v-model="filters.status">
+            <SelectTrigger class="h-9 w-32">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="0">
+                {{ $t('systemBlacklist.statusAll') }}
+              </SelectItem>
+              <SelectItem value="1">
+                {{ $t('systemBlacklist.statusBanned') }}
+              </SelectItem>
+              <SelectItem value="2">
+                {{ $t('systemBlacklist.statusReleased') }}
+              </SelectItem>
+            </SelectContent>
+          </Select>
+        </label>
+        <div class="flex items-center gap-2">
+          <Button type="submit" :disabled="loading">
+            <QinIcon class="size-4" icon="lucide:search" />
+            {{ $t('systemBlacklist.search') }}
+          </Button>
+          <Button type="button" variant="outline" @click="resetFilters">
+            {{ $t('systemBlacklist.reset') }}
+          </Button>
+        </div>
+        <AccessControl :codes="['sys:blacklist:edit']" class="ml-auto">
+          <Button type="button" @click="openCreate">
+            <QinIcon class="size-4" icon="lucide:plus" />
+            {{ $t('systemBlacklist.create') }}
+          </Button>
+        </AccessControl>
+      </form>
+
+      <p class="text-muted-foreground px-4 pb-3 text-xs leading-5">
+        {{ $t('systemBlacklist.ruleHint') }}
+      </p>
+    </DataPanel>
+
+    <DataTable
+      :empty="rows.length === 0"
+      :empty-text="$t('systemBlacklist.empty')"
+      :loading="loading"
+      min-width="48rem"
+    >
+      <template #header>
+        <th class="px-4 py-2.5 font-medium">{{ $t('systemBlacklist.ip') }}</th>
+        <th class="px-4 py-2.5 font-medium">
+          {{ $t('systemBlacklist.remark') }}
+        </th>
+        <th class="w-32 px-4 py-2.5 font-medium">
+          {{ $t('systemBlacklist.status') }}
+        </th>
+        <th class="w-44 px-4 py-2.5 font-medium">
+          {{ $t('systemBlacklist.createdAt') }}
+        </th>
+        <th class="w-28 px-4 py-2.5 text-right font-medium">
+          {{ $t('common.actions') }}
+        </th>
+      </template>
+
+      <tr
+        v-for="row in rows"
+        :key="row.id"
+        class="border-border/60 hover:bg-muted/30 border-t transition-colors"
+      >
+        <td class="px-4 py-2.5">
+          <code
+            class="bg-muted/60 text-foreground/80 rounded px-1.5 py-0.5 font-mono text-xs break-all"
+          >
+            {{ row.ip }}
+          </code>
+        </td>
+        <td class="text-muted-foreground px-4 py-2.5">
+          {{ row.remark || '—' }}
+        </td>
+        <td class="px-4 py-2.5">
+          <AccessControl :codes="['sys:blacklist:status']" strategy="all">
+            <Switch
+              :aria-label="$t('systemBlacklist.status')"
+              :model-value="row.status === 1"
+              @update:model-value="toggleStatus(row)"
+            />
+            <template #fallback>
+              <StatusBadge :tone="row.status === 1 ? 'danger' : 'success'" dot>
+                {{
+                  row.status === 1
+                    ? $t('systemBlacklist.statusBanned')
+                    : $t('systemBlacklist.statusReleased')
+                }}
+              </StatusBadge>
+            </template>
+          </AccessControl>
+        </td>
+        <td class="text-muted-foreground px-4 py-2.5 tabular-nums">
+          {{ formatTimestamp(row.createdAt) }}
+        </td>
+        <td class="px-4 py-2.5">
+          <div class="flex items-center justify-end gap-0.5">
+            <AccessControl :codes="['sys:blacklist:edit']">
+              <Button
+                :aria-label="$t('common.edit')"
+                size="icon-sm"
+                :title="$t('common.edit')"
+                type="button"
+                variant="ghost"
+                @click="openEdit(row)"
+              >
+                <QinIcon class="size-4" icon="lucide:pencil" />
+              </Button>
+            </AccessControl>
+            <AccessControl :codes="['sys:blacklist:delete']">
+              <Button
+                :aria-label="$t('common.delete')"
+                class="text-muted-foreground hover:text-destructive"
+                size="icon-sm"
+                :title="$t('common.delete')"
+                type="button"
+                variant="ghost"
+                @click="requestDelete(row)"
+              >
+                <QinIcon class="size-4" icon="lucide:trash-2" />
+              </Button>
+            </AccessControl>
+          </div>
+        </td>
+      </tr>
+
+      <template #footer>
+        <PaginationBar
+          :disabled="loading"
+          :page="page"
+          :page-size="pageSize"
+          :summary="$t('systemBlacklist.summary', { total: totalCount })"
+          :total-count="totalCount"
+          @update:page="changePage"
+        />
+      </template>
+    </DataTable>
+
+    <Dialog v-model:open="dialogVisible">
+      <DialogContent class="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>
+            {{
+              isEditing
+                ? $t('systemBlacklist.edit')
+                : $t('systemBlacklist.create')
+            }}
+          </DialogTitle>
+          <DialogDescription>
+            {{ $t('systemBlacklist.ruleHint') }}
+          </DialogDescription>
+        </DialogHeader>
+
+        <form class="grid grid-cols-1 gap-4" @submit.prevent="submitForm">
+          <label class="flex flex-col gap-1.5 text-sm">
+            <span class="text-muted-foreground">
+              {{ $t('systemBlacklist.ip') }}
+            </span>
+            <Input
+              v-model="form.ip"
+              class="h-9 font-mono text-xs"
+              maxlength="512"
+              placeholder="192.168.1.10 / 10.0.0.0/8 / *"
+            />
+          </label>
+
+          <label class="flex flex-col gap-1.5 text-sm">
+            <span class="text-muted-foreground">
+              {{ $t('systemBlacklist.remark') }}
+            </span>
+            <Input v-model="form.remark" class="h-9" maxlength="255" />
+          </label>
+
+          <label class="flex items-center gap-3 text-sm">
+            <Switch
+              :model-value="form.status === 1"
+              @update:model-value="(value) => (form.status = value ? 1 : 2)"
+            />
+            <span class="text-muted-foreground">
+              {{ $t('systemBlacklist.statusBanned') }}
+            </span>
+          </label>
+
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              @click="dialogVisible = false"
+            >
+              {{ $t('common.cancel') }}
+            </Button>
+            <Button type="submit" :disabled="submitting">
+              {{ $t('common.confirm') }}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+
+    <AlertDialog :open="deleteVisible" @update:open="deleteVisible = $event">
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>
+            {{
+              $t('systemBlacklist.deleteTitle', {
+                ip: deleteTarget?.ip ?? '',
+              })
+            }}
+          </AlertDialogTitle>
+          <AlertDialogDescription>
+            {{ $t('systemBlacklist.deleteConfirm') }}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>{{ $t('common.cancel') }}</AlertDialogCancel>
+          <AlertDialogAction @click="confirmDelete">
+            {{ $t('common.confirm') }}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  </div>
+</template>

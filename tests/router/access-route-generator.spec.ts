@@ -263,6 +263,24 @@ const backendMenuBaselinePayload = [
         component: 'system/log-center/index',
         meta: { title: '日志中心', icon: 'lucide:scroll-text', order: 11 },
       },
+      {
+        name: 'SystemBlacklist',
+        path: '/system/blacklist',
+        component: 'system/blacklist/index',
+        meta: { title: '黑名单', icon: 'lucide:ban', order: 12 },
+      },
+      {
+        name: 'SystemDataPolicy',
+        path: '/system/data-policy',
+        component: 'system/data-policy/index',
+        meta: { title: '数据策略', icon: 'lucide:shield-half', order: 13 },
+      },
+      {
+        name: 'SystemVerificationDelivery',
+        path: '/system/verification-delivery',
+        component: 'system/verification-delivery/index',
+        meta: { title: '验证码投递', icon: 'lucide:mail-check', order: 14 },
+      },
     ],
   },
 ];
@@ -275,7 +293,7 @@ describe('convertBackendRoutes 与后端菜单基线', () => {
     const system = routes[0];
     expect(system?.name).toBe('System');
     expect(system?.path).toBe('/system');
-    expect(system?.children).toHaveLength(11);
+    expect(system?.children).toHaveLength(14);
 
     for (const child of system?.children ?? []) {
       // 组件必须是构建期解析出的加载器，而不是被静默丢弃为 undefined。
