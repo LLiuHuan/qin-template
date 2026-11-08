@@ -1,15 +1,17 @@
 <script setup lang="ts">
-import type { DialogContentEmits, DialogContentProps } from 'reka-ui';
+import type {
+  DialogContentEmits,
+  DialogContentProps,
+  FocusOutsideEvent,
+  PointerDownOutsideEvent,
+} from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { Icon as IconifyIcon } from '@iconify/vue';
 import { reactiveOmit } from '@vueuse/core';
-import {
-  DialogClose,
-  DialogContent,
-  DialogPortal,
-  useForwardPropsEmits,
-} from 'reka-ui';
+import { DialogContent, DialogPortal, useForwardPropsEmits } from 'reka-ui';
+import { Button } from '@/components/ui/button';
 import { cn } from '@/utils/common';
+import SheetClose from './SheetClose.vue';
 import SheetOverlay from './SheetOverlay.vue';
 
 interface SheetContentProps extends DialogContentProps {
@@ -31,6 +33,16 @@ const emits = defineEmits<DialogContentEmits>();
 const delegatedProps = reactiveOmit(props, 'class', 'closeLabel', 'side');
 
 const forwarded = useForwardPropsEmits(delegatedProps, emits);
+
+/** 全局通知位于 Sheet Portal 外，但仍属于应用级可交互内容。 */
+function handleInteractOutside(
+  event: FocusOutsideEvent | PointerDownOutsideEvent,
+): void {
+  const target = event.detail.originalEvent.target;
+  if (target instanceof Element && target.closest('[data-sonner-toast]')) {
+    event.preventDefault();
+  }
+}
 </script>
 
 <template>
@@ -53,15 +65,22 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
         )
       "
       v-bind="{ ...$attrs, ...forwarded }"
+      @interact-outside="handleInteractOutside"
+      @pointer-down-outside="handleInteractOutside"
     >
       <slot />
 
-      <DialogClose
-        class="ring-offset-background focus:ring-ring data-[state=open]:bg-secondary absolute top-4 right-4 cursor-pointer rounded-xs opacity-70 transition-opacity hover:opacity-100 focus:ring-2 focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none"
-      >
-        <IconifyIcon class="size-4" icon="lucide:x" />
-        <span class="sr-only">{{ closeLabel }}</span>
-      </DialogClose>
+      <SheetClose as-child>
+        <Button
+          :aria-label="closeLabel"
+          class="absolute top-3 right-3 z-10"
+          size="icon-sm"
+          variant="ghost"
+        >
+          <IconifyIcon class="size-4" icon="lucide:x" />
+          <span class="sr-only">{{ closeLabel }}</span>
+        </Button>
+      </SheetClose>
     </DialogContent>
   </DialogPortal>
 </template>

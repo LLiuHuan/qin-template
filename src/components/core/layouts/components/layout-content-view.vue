@@ -5,6 +5,7 @@ import type { Component } from 'vue';
 import type { TransitionPresetType } from '@/utils/preference';
 import { QinIcon } from '@/components/core/base';
 import { navigationLoading } from '@/router/core/navigation-state';
+import LayoutIframeView from './layout-iframe-view.vue';
 
 defineOptions({ name: 'LayoutContentView' });
 
@@ -16,6 +17,8 @@ const props = withDefaults(
     componentKey: string;
     /** 是否缓存当前页面。 */
     keepAlive?: boolean;
+    /** 是否让已打开的 iframe 在切换标签后继续驻留 DOM。 */
+    iframeKeepAlive?: boolean;
     /** 是否显示延迟加载遮罩。 */
     loading?: boolean;
     /** 是否启用页面切换动画。 */
@@ -25,6 +28,7 @@ const props = withDefaults(
   }>(),
   {
     component: undefined,
+    iframeKeepAlive: false,
     keepAlive: true,
     loading: true,
     transitionEnable: true,
@@ -61,6 +65,10 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="page-route-container relative min-h-full">
+    <LayoutIframeView
+      :keep-alive="iframeKeepAlive ?? false"
+      :refresh-key="componentKey"
+    />
     <Transition name="page-loading">
       <div
         v-if="showLoading"
@@ -87,15 +95,31 @@ onBeforeUnmount(() => {
       :name="transitionName"
     >
       <KeepAlive v-if="keepAlive" :max="20">
-        <component :is="component" :key="componentKey" />
+        <component
+          :is="component"
+          v-if="!$route.meta.iframeSrc"
+          :key="componentKey"
+        />
       </KeepAlive>
-      <component v-else :is="component" :key="componentKey" />
+      <component
+        :is="component"
+        v-else-if="!$route.meta.iframeSrc"
+        :key="componentKey"
+      />
     </Transition>
     <template v-else>
       <KeepAlive v-if="keepAlive" :max="20">
-        <component :is="component" :key="componentKey" />
+        <component
+          :is="component"
+          v-if="!$route.meta.iframeSrc"
+          :key="componentKey"
+        />
       </KeepAlive>
-      <component v-else :is="component" :key="componentKey" />
+      <component
+        :is="component"
+        v-else-if="!$route.meta.iframeSrc"
+        :key="componentKey"
+      />
     </template>
   </div>
 </template>

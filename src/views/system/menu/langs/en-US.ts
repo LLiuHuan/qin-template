@@ -1,0 +1,67 @@
+import type { LocaleSchema } from '@/locales/typing';
+
+type DefaultLocaleMessages = typeof import('./zh-CN').default;
+
+export default {
+  route: {
+    menu: 'Menus',
+  },
+  systemMenu: {
+    addChild: 'Add child menu',
+    component: 'Component path',
+    componentHint:
+      'Path under frontend src/views, for example system/user/index',
+    create: 'New menu',
+    created: 'Menu "{title}" was created',
+    deleteConfirm:
+      'Deletion cannot be undone and only unreferenced leaf menus can be removed.',
+    deleteTitle: 'Delete menu "{title}"?',
+    edit: 'Edit menu',
+    empty: 'No matching menus',
+    filterRouteName: 'Route name',
+    filterTitle: 'Menu title',
+    filterType: 'Menu type',
+    icon: 'Icon',
+    link: 'External link',
+    pageSummary: '{total} root menus',
+    permission: 'Permission codes',
+    permissionHint: 'Separate multiple codes with commas; required for buttons',
+    pid: 'Parent menu',
+    reset: 'Reset',
+    routeName: 'Route name',
+    routePath: 'Route path',
+    search: 'Search',
+    sort: 'Order',
+    status: 'Status',
+    statusAll: 'All statuses',
+    statusDisabled: 'Disabled',
+    statusEnabled: 'Enabled',
+    subjectDept: 'Department',
+    subjectId: 'Subject ID',
+    subjectRole: 'Role',
+    subjectType: 'Subject type',
+    subjectUser: 'User',
+    submit: 'Save',
+    title: 'Title',
+    type: 'Type',
+    typeAll: 'All types',
+    typeButton: 'Button',
+    typeDirectory: 'Directory',
+    typeExternal: 'External',
+    typePage: 'Page',
+    typeRoot: 'Root menu',
+    updated: 'Menu "{title}" was saved',
+    visibility: 'Menu visibility',
+    visibilityEmpty: 'No menus can be granted',
+    visibilityHint:
+      'Menu visibility is independent of API permissions: it decides which menus a subject can see after signing in. Saving fully replaces the existing grants for that subject; an empty selection clears them.',
+    visibilityLoad: 'Load grants',
+    visibilityLoaded: 'Loaded menu visibility of {type} #{id}',
+    visibilitySave: 'Save visibility',
+    visibilitySaved: 'Menu visibility was saved',
+    visibilitySummary: '{count} menus selected individually',
+    visibilityWildcard: 'Wildcard grant: all menus',
+    visibilityWildcardHint:
+      'The wildcard is written by the bootstrap flow and the API only accepts menu IDs greater than zero; saving the selection below replaces it.',
+  },
+} satisfies LocaleSchema<DefaultLocaleMessages>;

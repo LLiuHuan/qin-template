@@ -3,6 +3,8 @@ import type { Router } from 'vue-router';
 import { useAccessStore } from '@/store/modules/access';
 import { StaleSessionError, useSessionStore } from '@/store/modules/session';
 import { useSettingStore } from '@/store/modules/setting';
+import { retryTransientRequest } from '@/utils/request';
+import { reportApplicationError } from '@/utils/error-reporter';
 import { generateAccessibleRoutes } from './access-route-generator';
 
 interface AccessInitializationTask {
@@ -39,13 +41,36 @@ function initializeAccess(router: Router): Promise<boolean> {
 
   const promise = (async () => {
     try {
-      const user = await useSessionStore().initializeSession();
+      // 后端重启、开发代理刚起来时首批请求会直接失败；先短暂重试，避免把
+      // 一次瞬时故障直接变成 500 页面。
+      const user = await retryTransientRequest(
+        () => useSessionStore().initializeSession(),
+        {
+          onRetry: (error, attempt) => {
+            reportApplicationError(error, {
+              context: { attempt },
+              source: 'access',
+            });
+          },
+        },
+      );
       if (!isCurrentSession(sessionVersion)) return false;
 
       const { preferences } = useSettingStore();
-      const routes = await generateAccessibleRoutes(
-        preferences.app.accessMode,
-        user.roles ?? [],
+      const routes = await retryTransientRequest(
+        () =>
+          generateAccessibleRoutes(
+            preferences.app.accessMode,
+            user.roles ?? [],
+          ),
+        {
+          onRetry: (error, attempt) => {
+            reportApplicationError(error, {
+              context: { attempt },
+              source: 'access',
+            });
+          },
+        },
       );
       if (!isCurrentSession(sessionVersion)) return false;
 

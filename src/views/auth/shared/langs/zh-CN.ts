@@ -11,6 +11,9 @@ export default {
     brandEyebrow: '现代化中后台基础框架',
     brandHighlight: '让管理更简单',
     brandTitle: '专注业务，',
+    captcha: '验证码',
+    captchaPlaceholder: '请输入验证码',
+    captchaRefresh: '点击刷新验证码',
     createAccount: '创建账号',
     error: {
       invalidResponse: '登录接口返回的数据结构不正确',

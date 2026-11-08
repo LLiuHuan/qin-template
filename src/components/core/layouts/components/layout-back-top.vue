@@ -4,7 +4,9 @@ import { Button } from '@/components/ui/button';
 
 defineOptions({ name: 'LayoutBackTop' });
 
-withDefaults(defineProps<{ visible?: boolean }>(), { visible: false });
+const props = withDefaults(defineProps<{ visible?: boolean }>(), {
+  visible: false,
+});
 const emit = defineEmits<{ click: [] }>();
 </script>
 
@@ -16,11 +18,10 @@ const emit = defineEmits<{ click: [] }>();
     leave-to-class="translate-y-2 opacity-0"
   >
     <Button
-      v-if="visible"
+      v-if="props.visible"
       :aria-label="$t('layout.backTop')"
       class="fixed right-5 bottom-5 z-40 rounded-full shadow-lg hover:shadow-xl"
       size="icon"
-      :title="$t('layout.backTop')"
       @click="emit('click')"
     >
       <QinIcon class="size-4" icon="lucide:arrow-up" />

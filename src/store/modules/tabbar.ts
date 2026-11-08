@@ -14,6 +14,14 @@ export interface FrameworkTab {
   fixed: boolean;
   /** 页签标题。 */
   title: string;
+  /** iframe 地址；存在时由布局的常驻 iframe 容器渲染。 */
+  iframeSrc?: string;
+  /** iframe Permissions Policy。 */
+  iframeAllow?: string;
+  /** iframe sandbox 配置。 */
+  iframeSandbox?: string;
+  /** 当前标签是否允许缓存。 */
+  keepAlive?: boolean;
 }
 
 export const useTabbarStore = defineStore(

@@ -13,8 +13,8 @@ defineOptions({ name: 'LayoutHeaderActionButton' });
 defineProps<{
   /** 按钮无障碍名称，同时作为悬浮提示。 */
   label: string;
-  /** Iconify 图标名称。 */
-  icon: string;
+  /** Iconify 图标名称；使用 icon 插槽时可省略。 */
+  icon?: string;
   /** 是否显示右上角状态圆点。 */
   dot?: boolean;
   /** 当前是否处于激活状态。 */
@@ -31,13 +31,14 @@ const emit = defineEmits<{ click: [event: MouseEvent] }>();
         <Button
           :aria-label="label"
           :aria-pressed="active || undefined"
-          class="text-header-muted-foreground hover:bg-header-accent hover:text-header-foreground dark:hover:bg-header-accent relative rounded-lg"
+          class="text-header-muted-foreground hover:bg-header-accent hover:text-header-foreground dark:hover:bg-header-accent relative rounded-lg max-sm:size-8"
           size="icon"
-          :title="label"
           variant="ghost"
           @click="emit('click', $event)"
         >
-          <QinIcon class="size-[18px]" :icon="icon" />
+          <slot name="icon">
+            <QinIcon v-if="icon" class="size-4.5" :icon="icon" />
+          </slot>
           <span
             v-if="dot"
             class="bg-destructive ring-header absolute top-1.5 right-1.5 size-1.5 rounded-full ring-2"

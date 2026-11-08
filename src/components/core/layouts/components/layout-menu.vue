@@ -23,7 +23,7 @@ interface Props {
   styleType?: 'plain' | 'rounded';
 }
 
-withDefaults(defineProps<Props>(), {
+const props = withDefaults(defineProps<Props>(), {
   menus: () => [],
   active: '',
   align: 'start',
@@ -43,15 +43,15 @@ const emit = defineEmits<{
 <template>
   <!-- 布局仅依赖统一菜单契约，具体交互由框架菜单组件实现。 -->
   <QinMenu
-    :active="active"
-    :align="align"
-    :accordion="accordion"
-    :auto-activate-child="autoActivateChild"
-    :collapsed="collapsed"
-    :collapsed-show-title="collapsedShowTitle"
-    :menus="menus"
-    :mode="mode"
-    :style-type="styleType"
+    :active="props.active"
+    :align="props.align"
+    :accordion="props.accordion"
+    :auto-activate-child="props.autoActivateChild"
+    :collapsed="props.collapsed"
+    :collapsed-show-title="props.collapsedShowTitle"
+    :menus="props.menus"
+    :mode="props.mode"
+    :style-type="props.styleType"
     @select="(path: string) => emit('select', path)"
   />
 </template>

@@ -1,0 +1,461 @@
+import type { RouteRecordRaw } from 'vue-router';
+
+import { describe, expect, it } from 'vitest';
+
+import {
+  convertBackendRoutes,
+  filterAccessibleRoutes,
+  mergeRoutesByName,
+  normalizeRouteRedirects,
+} from '@/router/core/access-route-generator';
+import {
+  dashboardRoute,
+  exampleRoutes,
+  operationRoutes,
+} from '@/router/modules';
+
+function route(value: Partial<RouteRecordRaw> & Pick<RouteRecordRaw, 'path'>) {
+  return value as RouteRecordRaw;
+}
+
+describe('filterAccessibleRoutes', () => {
+  it('递归过滤无权页面，并且不修改原始路由', () => {
+    const routes = [
+      route({
+        children: [
+          route({ meta: { roles: ['admin'] }, name: 'Admin', path: 'admin' }),
+          route({ meta: { roles: ['user'] }, name: 'User', path: 'user' }),
+        ],
+        name: 'System',
+        path: '/system',
+      }),
+    ];
+
+    const filtered = filterAccessibleRoutes(routes, new Set(['user']));
+
+    expect(filtered[0]?.children?.map((item) => item.name)).toEqual(['User']);
+    expect(routes[0]?.children).toHaveLength(2);
+  });
+
+  it('移除过滤后没有目标的空目录', () => {
+    const routes = [
+      route({
+        children: [
+          route({ meta: { roles: ['admin'] }, name: 'Admin', path: 'admin' }),
+        ],
+        name: 'System',
+        path: '/system',
+      }),
+    ];
+
+    expect(filterAccessibleRoutes(routes, new Set(['user']))).toEqual([]);
+  });
+
+  it('保留无需角色和命中任一角色的页面', () => {
+    const routes = [
+      route({ name: 'Public', path: '/public' }),
+      route({
+        meta: { roles: ['admin', 'user'] },
+        name: 'Shared',
+        path: '/shared',
+      }),
+    ];
+
+    expect(
+      filterAccessibleRoutes(routes, new Set(['user'])).map(
+        (item) => item.name,
+      ),
+    ).toEqual(['Public', 'Shared']);
+  });
+});
+
+describe('normalizeRouteRedirects', () => {
+  it('为多级目录生成完整的首个子路由 redirect', () => {
+    const routes = normalizeRouteRedirects(
+      [
+        route({
+          children: [
+            route({
+              children: [route({ name: 'User', path: 'user' })],
+              name: 'SystemManagement',
+              path: 'management',
+            }),
+          ],
+          name: 'System',
+          path: '/system/',
+        }),
+      ],
+      true,
+    );
+
+    expect(routes[0]?.redirect).toBe('/system/management');
+    expect(routes[0]?.children?.[0]?.redirect).toBe('/system/management/user');
+  });
+
+  it('默认保留已有 redirect，显式替换时才更新', () => {
+    const routes = [
+      route({
+        children: [route({ path: 'overview' })],
+        path: '/dashboard',
+        redirect: '/dashboard/custom',
+      }),
+    ];
+
+    expect(normalizeRouteRedirects(routes)[0]?.redirect).toBe(
+      '/dashboard/custom',
+    );
+    expect(normalizeRouteRedirects(routes, true)[0]?.redirect).toBe(
+      '/dashboard/overview',
+    );
+  });
+
+  it('不会把动态参数子路由设为目录默认入口', () => {
+    const routes = [
+      route({ children: [route({ path: ':id' })], path: '/detail' }),
+    ];
+
+    expect(normalizeRouteRedirects(routes)[0]?.redirect).toBeUndefined();
+  });
+});
+
+describe('convertBackendRoutes', () => {
+  it('只解析构建期已知页面，并规范化角色和 iframe 地址', () => {
+    const routes = convertBackendRoutes([
+      {
+        component: 'dashboard',
+        meta: { roles: [' admin ', 'admin'] },
+        name: 'DashboardFromBackend',
+        path: '/dashboard-from-backend',
+      },
+      {
+        component: 'IFrameView',
+        meta: { iframeSrc: 'https://example.com/report' },
+        name: 'BackendReport',
+        path: '/report',
+      },
+    ]);
+
+    expect(routes[0]?.component).toBeTypeOf('function');
+    expect(routes[0]?.meta?.roles).toEqual(['admin']);
+    expect(routes[1]?.component).toBeTypeOf('function');
+    expect(routes[1]?.meta?.iframeSrc).toBe('https://example.com/report');
+  });
+
+  it.each([
+    {
+      component: 'dashboard',
+      name: 'RelativeRoot',
+      path: 'relative-root',
+    },
+    {
+      component: '../dashboard',
+      name: 'ComponentTraversal',
+      path: '/component-traversal',
+    },
+    {
+      component: 'dashboard',
+      name: 'PathTraversal',
+      path: '/parent/../path-traversal',
+    },
+    {
+      component: 'dashboard',
+      meta: {
+        href: 'https://example.com',
+        iframeSrc: 'https://example.com/report',
+      },
+      name: 'ConflictingTarget',
+      path: '/conflicting-target',
+    },
+    {
+      name: 'MissingTarget',
+      path: '/missing-target',
+    },
+  ])('拒绝非法后端路由 $name', (backendRoute) => {
+    expect(() => convertBackendRoutes([backendRoute])).toThrowError(
+      /backend route|iframe route|unknown backend/iu,
+    );
+  });
+
+  it('混合模式允许后端路由暂缺页面目标', () => {
+    expect(
+      convertBackendRoutes(
+        [{ name: 'FrontendImplemented', path: '/frontend-implemented' }],
+        true,
+      )[0]?.component,
+    ).toBeUndefined();
+  });
+});
+
+/**
+ * 该夹具与后端 GET /menu/all 的真实响应形状一致，
+ * 用于确认后端驱动的菜单树能够在构建期解析到真实页面组件。
+ */
+const backendMenuBaselinePayload = [
+  {
+    name: 'System',
+    path: '/system',
+    component: 'BasicLayout',
+    meta: { title: '系统管理', icon: 'lucide:settings-2', order: 100 },
+    children: [
+      {
+        name: 'SystemUser',
+        path: '/system/user',
+        component: 'system/user/index',
+        meta: { title: '用户管理', icon: 'lucide:users', order: 1 },
+      },
+      {
+        name: 'SystemRole',
+        path: '/system/role',
+        component: 'system/role/index',
+        meta: { title: '角色管理', icon: 'lucide:shield-check', order: 2 },
+      },
+      {
+        name: 'SystemMenu',
+        path: '/system/menu',
+        component: 'system/menu/index',
+        meta: { title: '菜单管理', icon: 'lucide:list-tree', order: 3 },
+      },
+      {
+        name: 'SystemPermissionGroup',
+        path: '/system/permission-group',
+        component: 'system/permission-group/index',
+        meta: { title: '权限组', icon: 'lucide:layers', order: 4 },
+      },
+      {
+        name: 'SystemPermission',
+        path: '/system/permission',
+        component: 'system/permission/index',
+        meta: { title: '权限池', icon: 'lucide:key-round', order: 5 },
+      },
+      {
+        name: 'SystemDepartment',
+        path: '/system/department',
+        component: 'system/organization/department/index',
+        meta: { title: '部门管理', icon: 'lucide:network', order: 6 },
+      },
+      {
+        name: 'SystemPost',
+        path: '/system/post',
+        component: 'system/organization/position/index',
+        meta: { title: '岗位管理', icon: 'lucide:briefcase', order: 7 },
+      },
+      {
+        name: 'SystemDict',
+        path: '/system/dict',
+        component: 'system/dict/index',
+        meta: { title: '字典管理', icon: 'lucide:book-text', order: 8 },
+      },
+      {
+        name: 'SystemConfig',
+        path: '/system/config',
+        component: 'system/config/index',
+        meta: { title: '系统配置', icon: 'lucide:settings', order: 9 },
+      },
+      {
+        name: 'SystemCron',
+        path: '/system/cron',
+        component: 'system/cron/index',
+        meta: { title: '定时任务', icon: 'lucide:alarm-clock', order: 10 },
+      },
+      {
+        name: 'SystemLogCenter',
+        path: '/system/log-center',
+        component: 'system/log-center/index',
+        meta: { title: '日志中心', icon: 'lucide:scroll-text', order: 11 },
+      },
+    ],
+  },
+];
+
+describe('convertBackendRoutes 与后端菜单基线', () => {
+  it('解析后端 /menu/all 基线载荷并让每个叶子落到真实页面组件', () => {
+    const routes = convertBackendRoutes(backendMenuBaselinePayload);
+
+    expect(routes).toHaveLength(1);
+    const system = routes[0];
+    expect(system?.name).toBe('System');
+    expect(system?.path).toBe('/system');
+    expect(system?.children).toHaveLength(11);
+
+    for (const child of system?.children ?? []) {
+      // 组件必须是构建期解析出的加载器，而不是被静默丢弃为 undefined。
+      // The component must be a loader resolved at build time instead of being silently dropped to undefined.
+      expect(typeof child.component).toBe('function');
+      expect(
+        (child.meta as { title?: string } | undefined)?.title,
+      ).toBeTruthy();
+    }
+  });
+
+  it('后端引用了不存在的页面组件时直接报错', () => {
+    expect(() =>
+      convertBackendRoutes([
+        {
+          name: 'MissingPage',
+          path: '/system/missing',
+          component: 'system/not-exist/index',
+        },
+      ]),
+    ).toThrowError(/backend route/iu);
+  });
+});
+
+describe('mergeRoutesByName', () => {
+  const frontendComponent = () => Promise.resolve({ default: {} });
+
+  it('同名路由以后端为准，并把后端未声明的组件与跳转留给前端', () => {
+    const backend = [
+      route({
+        name: 'SystemUser',
+        path: '/system/user',
+        meta: { title: '后端标题', permission: 'sys:user:list' },
+      }),
+    ];
+    const frontend = [
+      route({
+        component: frontendComponent,
+        name: 'SystemUser',
+        path: '/system/old-user',
+        redirect: '/system/old-user/list',
+        meta: { icon: 'lucide:users', order: 1, title: '前端标题' },
+      }),
+    ];
+
+    const [merged] = mergeRoutesByName(backend, frontend);
+
+    // 后端声明过的字段以后端为准。
+    expect(merged?.path).toBe('/system/user');
+    expect((merged?.meta as { title?: string })?.title).toBe('后端标题');
+    expect((merged?.meta as { permission?: string })?.permission).toBe(
+      'sys:user:list',
+    );
+    // 后端没有声明的字段继续由前端提供，否则页面会失去实现。
+    expect(merged?.component).toBe(frontendComponent);
+    expect(merged?.redirect).toBe('/system/old-user/list');
+    expect((merged?.meta as { icon?: string })?.icon).toBe('lucide:users');
+    expect((merged?.meta as { order?: number })?.order).toBe(1);
+  });
+
+  it('保留后端没有声明的本地菜单', () => {
+    const backend = [route({ name: 'System', path: '/system' })];
+    const frontend = [
+      route({ name: 'System', path: '/system' }),
+      route({ name: 'Dashboard', path: '/dashboard' }),
+    ];
+
+    const merged = mergeRoutesByName(backend, frontend);
+
+    expect(merged.map((item) => item.name)).toEqual(['System', 'Dashboard']);
+  });
+
+  it('递归合并且不丢失后端的子路由', () => {
+    const backend = [
+      route({
+        name: 'System',
+        path: '/system',
+        children: [
+          route({ name: 'SystemUser', path: '/system/user' }),
+          route({ name: 'SystemRole', path: '/system/role' }),
+        ],
+      }),
+    ];
+    const frontend = [
+      route({
+        name: 'System',
+        path: '/system-old',
+        children: [
+          route({
+            component: frontendComponent,
+            name: 'SystemUser',
+            path: '/system/user-old',
+          }),
+          route({ name: 'SystemOrganization', path: '/system/organization' }),
+        ],
+      }),
+    ];
+
+    const [merged] = mergeRoutesByName(backend, frontend);
+    const children = merged?.children ?? [];
+
+    expect(merged?.path).toBe('/system');
+    expect(children.map((item) => item.name)).toEqual([
+      'SystemUser',
+      'SystemRole',
+      'SystemOrganization',
+    ]);
+    // 后端子路由没有组件时仍然使用前端实现。
+    expect(children[0]?.component).toBe(frontendComponent);
+    // 后端声明过的子路由路径优先。
+    expect(children[0]?.path).toBe('/system/user');
+    expect(children[1]?.path).toBe('/system/role');
+  });
+});
+
+describe('mixed 模式下后端菜单与本地示例路由共存', () => {
+  /** 与路由注册表一致的重复判定：名称与解析后的完整路径都必须唯一。 */
+  function collectDuplicates(routes: readonly RouteRecordRaw[]): string[] {
+    const names = new Set<string>();
+    const paths = new Set<string>();
+    const duplicates: string[] = [];
+
+    const walk = (items: readonly RouteRecordRaw[], parent = ''): void => {
+      for (const item of items) {
+        const name = typeof item.name === 'string' ? item.name : '';
+        if (names.has(name)) duplicates.push(`name:${name}`);
+        names.add(name);
+
+        const path = String(item.path);
+        const fullPath = (
+          path.startsWith('/') ? path : `${parent.replace(/\/$/u, '')}/${path}`
+        ).replaceAll(/\/+/gu, '/');
+        if (paths.has(fullPath)) duplicates.push(`path:${fullPath}`);
+        paths.add(fullPath);
+
+        if (item.children?.length) walk(item.children, fullPath);
+      }
+    };
+
+    walk(routes);
+    return duplicates;
+  }
+
+  it('同名路由合并后不会出现重复名称或重复路径', () => {
+    const backend = convertBackendRoutes(backendMenuBaselinePayload, true);
+    const frontend = [...exampleRoutes, ...operationRoutes, dashboardRoute];
+
+    const merged = mergeRoutesByName(backend, frontend);
+
+    // 本地示例路由把部门/岗位挂在 /system/organization 下，如果沿用与后端相同的
+    // `SystemDepartment` 名称，路由注册会直接抛「Duplicate or reserved access route name」
+    // 让整站进入 500，因此这里锁定合并结果的身份唯一性。
+    expect(collectDuplicates(merged)).toEqual([]);
+  });
+
+  it('后端菜单与本地示例路由指向同一批系统页面', () => {
+    const backend = convertBackendRoutes(backendMenuBaselinePayload, true);
+    const frontend = [...exampleRoutes, ...operationRoutes, dashboardRoute];
+
+    const merged = mergeRoutesByName(backend, frontend);
+    const names = new Set<string>();
+    const walk = (items: readonly RouteRecordRaw[]): void => {
+      for (const item of items) {
+        if (typeof item.name === 'string') names.add(item.name);
+        if (item.children?.length) walk(item.children);
+      }
+    };
+    walk(merged);
+
+    for (const expected of [
+      'System',
+      'SystemUser',
+      'SystemRole',
+      'SystemMenu',
+      'SystemPermissionGroup',
+      'SystemPermission',
+      'SystemDepartment',
+      'SystemPost',
+    ]) {
+      expect(names.has(expected)).toBe(true);
+    }
+  });
+});

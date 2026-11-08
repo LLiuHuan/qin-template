@@ -1,23 +1,18 @@
 <script setup lang="ts">
-import type {
-  AvatarFallbackProps,
-  AvatarImageProps,
-  AvatarRootProps,
-} from 'reka-ui';
-
 import type { CSSProperties } from 'vue';
 
 import { computed } from 'vue';
 
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 
-interface Props extends AvatarFallbackProps, AvatarImageProps, AvatarRootProps {
+interface Props {
   alt?: string;
   class?: ClassType;
   dot?: boolean;
   dotClass?: ClassType;
   fit?: 'contain' | 'cover' | 'fill' | 'none' | 'scale-down';
   size?: number;
+  src: string;
 }
 
 defineOptions({
@@ -27,7 +22,6 @@ defineOptions({
 
 const props = withDefaults(defineProps<Props>(), {
   alt: 'avatar',
-  as: 'button',
   dot: false,
   dotClass: 'bg-green-500',
   fit: 'cover',

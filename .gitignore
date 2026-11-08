@@ -15,6 +15,9 @@ dist-ssr
 .history/
 .playwright-cli/
 output/
+# 视觉基线截图只在本地对比样式时使用，不进入版本库。
+# Visual baseline screenshots are used only for local style comparison and stay out of the repository.
+visual/
 
 # Editor directories and files
 .vscode/*

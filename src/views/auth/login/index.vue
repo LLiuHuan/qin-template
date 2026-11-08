@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
+import { Eye, EyeOff } from 'lucide';
 
-import { QinIcon } from '@/components/core/base';
+import AuthAPI from '@/api/core/auth';
+import { notify, QinIcon, QinMorphIcon } from '@/components/core/base';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
@@ -34,6 +36,11 @@ const form = reactive({
 const submitting = computed(() => sessionStore.loginLoading);
 const errorMessage = ref('');
 const passwordVisible = ref(false);
+const captchaVisible = ref(false);
+const captchaError = ref(false);
+const captchaLoading = ref(false);
+const captchaImage = ref('');
+const captchaChallenge = reactive({ cid: '', code: '' });
 const socialProviders = [
   {
     color: '#07c160',
@@ -65,9 +72,45 @@ function resolveRedirect(fallback = preferences.app.defaultHomePath): string {
   return resolveInternalRoute(route.query.redirect, fallback);
 }
 
+/**
+ * 验证码挑战是一次性的：取图失败时保持输入项隐藏，避免把空挑战提交给后端。
+ * A captcha challenge is single-use: keep the input hidden when fetching fails so an empty challenge is never submitted.
+ */
+async function refreshCaptcha(): Promise<void> {
+  captchaLoading.value = true;
+  try {
+    const result = await AuthAPI.getCaptchaApi();
+    captchaError.value = false;
+    captchaVisible.value = result.enabled;
+    captchaImage.value = result.base64 ?? '';
+    captchaChallenge.cid = result.cid ?? '';
+    captchaChallenge.code = '';
+  } catch {
+    // 取图失败不能静默隐藏：服务端启用验证码时，用户会看到「验证码错误」却找不到输入框。
+    // A failed fetch must not hide silently: with the captcha enabled server-side the user would get a captcha error with no input to fill.
+    captchaError.value = true;
+    captchaVisible.value = false;
+    captchaImage.value = '';
+    captchaChallenge.cid = '';
+    captchaChallenge.code = '';
+  } finally {
+    captchaLoading.value = false;
+  }
+}
+
+onMounted(refreshCaptcha);
+
 async function handleSubmit(): Promise<void> {
   if (!form.account.trim() || !form.password) {
     errorMessage.value = $t('auth.required');
+    return;
+  }
+  if (captchaError.value) {
+    errorMessage.value = $t('auth.captchaUnavailable');
+    return;
+  }
+  if (captchaVisible.value && !captchaChallenge.code.trim()) {
+    errorMessage.value = $t('auth.captchaRequired');
     return;
   }
 
@@ -76,10 +119,25 @@ async function handleSubmit(): Promise<void> {
     const user = await sessionStore.login({
       ...form,
       account: form.account.trim(),
+      ...(captchaVisible.value
+        ? {
+            captcha: {
+              cid: captchaChallenge.cid,
+              code: captchaChallenge.code.trim(),
+            },
+          }
+        : {}),
     });
     await router.replace(resolveRedirect(user.homePath));
+    notify($t('user.loginSuccessDescription', { name: user.name }), {
+      id: 'login-success',
+      position: 'top-right',
+    });
   } catch (error) {
     errorMessage.value = resolveAuthError(error);
+    // 后端每次校验都会消费挑战，因此失败后必须立即换一张才能再次提交。
+    // The backend consumes the challenge on every verification attempt, so a failed sign-in needs a fresh one.
+    if (captchaVisible.value) await refreshCaptcha();
   }
 }
 
@@ -150,12 +208,65 @@ function handleSocialLogin(provider: string): void {
           type="button"
           @click="passwordVisible = !passwordVisible"
         >
+          <QinMorphIcon class="size-4" :icon="passwordVisible ? EyeOff : Eye" />
+        </button>
+      </span>
+    </div>
+
+    <div v-if="captchaVisible">
+      <label class="sr-only" for="login-captcha">
+        {{ $t('auth.captcha') }}
+      </label>
+      <span class="group relative block">
+        <QinIcon
+          class="text-muted-foreground group-focus-within:text-primary pointer-events-none absolute top-1/2 left-3.5 z-10 size-[18px] -translate-y-1/2 transition-colors"
+          icon="lucide:shield-check"
+        />
+        <Input
+          v-model="captchaChallenge.code"
+          autocomplete="off"
+          class="h-11 bg-transparent pr-32 pl-10 shadow-none"
+          id="login-captcha"
+          maxlength="8"
+          name="captcha"
+          :placeholder="$t('auth.captchaPlaceholder')"
+        />
+        <button
+          :aria-label="$t('auth.captchaRefresh')"
+          class="border-border/70 bg-muted/40 absolute top-1/2 right-1.5 z-10 h-8 w-28 -translate-y-1/2 cursor-pointer overflow-hidden rounded-lg border transition-opacity hover:opacity-80"
+          :disabled="captchaLoading"
+          type="button"
+          @click="refreshCaptcha"
+        >
+          <img
+            v-if="captchaImage"
+            alt=""
+            class="size-full object-cover"
+            :src="captchaImage"
+          />
           <QinIcon
-            class="size-4"
-            :icon="passwordVisible ? 'lucide:eye-off' : 'lucide:eye'"
+            v-else
+            class="text-muted-foreground mx-auto size-4 animate-spin"
+            icon="lucide:loader-circle"
           />
         </button>
       </span>
+    </div>
+
+    <div
+      v-if="captchaError"
+      class="flex items-center justify-between gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-400"
+      role="alert"
+    >
+      <span>{{ $t('auth.captchaUnavailable') }}</span>
+      <button
+        class="shrink-0 cursor-pointer underline underline-offset-2 disabled:opacity-60"
+        :disabled="captchaLoading"
+        type="button"
+        @click="refreshCaptcha"
+      >
+        {{ $t('auth.captchaRetry') }}
+      </button>
     </div>
 
     <div

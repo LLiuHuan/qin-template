@@ -27,7 +27,6 @@ const presets = [
           ? 'border-primary ring-primary/25 bg-primary/5 ring-2'
           : 'border-border hover:border-primary/55 hover:bg-accent-hover/55'
       "
-      :title="$t(preset.labelKey)"
       class="focus-visible:ring-ring flex min-w-0 cursor-pointer justify-center overflow-hidden rounded-md border p-2 transition-[border-color,background-color,box-shadow,transform] duration-200 outline-none hover:-translate-y-px focus-visible:ring-2"
       type="button"
       @click="modelValue = preset.value"

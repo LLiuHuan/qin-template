@@ -9,6 +9,7 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
+  DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 
@@ -20,6 +21,8 @@ const props = withDefaults(
     avatar?: string;
     description?: string;
     email?: string;
+    lockShortcut?: string;
+    logoutShortcut?: string;
     name: string;
     showLock?: boolean;
   }>(),
@@ -28,11 +31,13 @@ const props = withDefaults(
     avatar: undefined,
     description: undefined,
     email: undefined,
+    lockShortcut: undefined,
+    logoutShortcut: undefined,
     showLock: true,
   },
 );
 
-const emit = defineEmits<{ lock: []; logout: [] }>();
+const emit = defineEmits<{ lock: []; logout: []; profile: [] }>();
 /** Array.from 可以正确读取 Emoji 等超出 BMP 的首个 Unicode 字符。 */
 const fallback = computed(() => Array.from(props.name.trim())[0] || 'U');
 /** 身份副标题优先使用后端邮箱，无邮箱时回退到实际登录账号。 */
@@ -48,7 +53,7 @@ const identity = computed(
 <template>
   <DropdownMenu>
     <DropdownMenuTrigger
-      class="mr-5 ml-1 size-8.5 cursor-pointer rounded-full outline-none max-sm:mr-4 max-sm:size-6.5"
+      class="mr-5 ml-1 size-8.5 cursor-pointer rounded-full outline-none max-sm:mr-0 max-sm:ml-0 max-sm:size-8"
       :aria-label="$t('user.menu', { name })"
     >
       <Avatar class="size-full">
@@ -63,7 +68,7 @@ const identity = computed(
     <DropdownMenuContent
       align="end"
       :side-offset="10"
-      class="w-60 rounded-lg px-4 py-[5px]"
+      class="w-60 rounded-lg px-4 py-1.25"
     >
       <DropdownMenuLabel
         class="flex items-center gap-0 px-0 pt-3 pb-1 font-normal"
@@ -89,17 +94,35 @@ const identity = computed(
       </DropdownMenuLabel>
       <DropdownMenuSeparator class="mx-0 mt-3 mb-3" />
       <DropdownMenuItem
+        class="mb-3 rounded-md px-2 py-2 last:mb-0"
+        @select="emit('profile')"
+      >
+        <QinIcon class="mr-0.5 size-4" icon="lucide:user-round" />
+        {{ $t('user.profile') }}
+      </DropdownMenuItem>
+      <DropdownMenuItem
         v-if="showLock"
+        :aria-keyshortcuts="lockShortcut ? 'Alt+L' : undefined"
         class="mb-3 rounded-md px-2 py-2 last:mb-0"
         @select="emit('lock')"
       >
         <QinIcon class="mr-0.5 size-4" icon="lucide:lock" />
         {{ $t('header.lockScreen') }}
+        <DropdownMenuShortcut v-if="lockShortcut">
+          {{ lockShortcut }}
+        </DropdownMenuShortcut>
       </DropdownMenuItem>
       <DropdownMenuSeparator v-if="showLock" class="mx-0 my-2" />
-      <DropdownMenuItem variant="destructive" @select="emit('logout')">
+      <DropdownMenuItem
+        :aria-keyshortcuts="logoutShortcut ? 'Alt+Q' : undefined"
+        variant="destructive"
+        @select="emit('logout')"
+      >
         <QinIcon class="size-4" icon="lucide:log-out" />
         {{ $t('user.logout') }}
+        <DropdownMenuShortcut v-if="logoutShortcut">
+          {{ logoutShortcut }}
+        </DropdownMenuShortcut>
       </DropdownMenuItem>
     </DropdownMenuContent>
   </DropdownMenu>

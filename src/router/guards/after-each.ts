@@ -2,6 +2,7 @@ import type { Router } from 'vue-router';
 
 import NProgress from 'nprogress';
 import { nextTick } from 'vue';
+import { reportApplicationError } from '@/utils/error-reporter';
 import {
   markPathAsLoaded,
   stopNavigationLoading,
@@ -47,23 +48,26 @@ export function setupAfterEachGuard(router: Router): void {
     void nextTick().then(stopNavigationLoading, stopNavigationLoading);
   });
 
-  router.onError((error) => {
+  router.onError((error, to, from) => {
     cancelProgressRemoval();
     if (NProgress.status) NProgress.done();
     NProgress.remove();
     stopNavigationLoading();
+
+    reportApplicationError(error, {
+      context: { from: from.fullPath, route: to.fullPath },
+      source: 'router',
+    });
 
     if (chunkLoadErrorPattern.test(String(error))) {
       try {
         if (!sessionStorage.getItem(chunkReloadKey)) {
           sessionStorage.setItem(chunkReloadKey, '1');
           globalThis.location.reload();
-          return;
         }
       } catch {
         // 无法记录重试状态时不要自动刷新，防止形成刷新循环。
       }
     }
-    console.error('Router navigation error:', error);
   });
 }

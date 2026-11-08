@@ -42,14 +42,14 @@ const fallbackText = computed(() => {
         : containsActive
           ? styleType === 'plain'
             ? 'text-primary bg-transparent'
-            : 'bg-primary/5 text-foreground'
-          : 'text-muted-foreground hover:bg-accent-hover hover:text-foreground',
+            : 'bg-sidebar-primary/5 text-sidebar-foreground'
+          : 'text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-primary',
       styleType === 'plain'
         ? 'rounded-none before:absolute before:inset-y-0 before:left-0 before:w-0.5 before:rounded-r-full'
         : 'rounded-md',
       collapsed
         ? collapsedShowTitle
-          ? 'h-12 flex-col justify-center gap-0.5 px-1 py-1'
+          ? 'h-12 flex-col justify-center gap-0.5 px-0.5 py-1'
           : 'justify-center px-2'
         : 'justify-start px-3',
     ]"
@@ -64,7 +64,7 @@ const fallbackText = computed(() => {
     <span
       v-else-if="collapsed"
       aria-hidden="true"
-      class="bg-muted text-muted-foreground group-hover:bg-background group-hover:text-foreground flex size-6 shrink-0 items-center justify-center rounded-md text-[11px] font-semibold transition-[color,background-color,transform] duration-200 group-hover:scale-105"
+      class="bg-sidebar-accent text-sidebar-foreground/70 group-hover:bg-sidebar-accent group-hover:text-sidebar-primary flex size-6 shrink-0 items-center justify-center rounded-md text-[11px] font-semibold transition-[color,background-color,transform] duration-200 group-hover:scale-105"
     >
       {{ fallbackText }}
     </span>

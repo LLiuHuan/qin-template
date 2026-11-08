@@ -3,7 +3,9 @@ import vue from '@vitejs/plugin-vue';
 import vueDevTools from 'vite-plugin-vue-devtools';
 import tailwindcss from '@tailwindcss/vite';
 import packageJson from './package.json' with { type: 'json' };
+import { appMetadataPlugin } from './vite/plugins/app-metadata';
 import { extraAppConfigPlugin } from './vite/plugins/extra-app-config';
+import { injectAppLoadingPlugin } from './vite/plugins/inject-app-loading';
 
 function readPort(value: string | undefined): number {
   const port = Number(value || 3006);
@@ -49,15 +51,19 @@ export default ({
   const base = readBaseUrl(env.VITE_BASE_URL);
   const proxyTarget = readProxyTarget(env.VITE_API_PROXY_URL);
   const version = env.VITE_VERSION?.trim() || packageJson.version;
+  const buildId = env.VITE_BUILD_ID?.trim() || new Date().toISOString();
   const enableDevtools = command === 'serve' && env.VITE_DEVTOOLS === 'true';
+  const storagePrefix = env.VITE_STORAGE_PREFIX?.trim() || 'qin-admin:';
 
   return defineConfig({
     define: {
+      __APP_BUILD_ID__: JSON.stringify(buildId),
       __APP_VERSION__: JSON.stringify(version),
     },
     base,
     server: {
       port,
+      watch: { ignored: ['**/output/**'] },
       // 端口被其他本地服务占用时自动尝试下一个可用端口，避免开发服务直接退出。
       strictPort: false,
       // 未配置代理目标时完全省略 proxy，避免请求阶段才抛出无效 target。
@@ -77,11 +83,15 @@ export default ({
       tsconfigPaths: true,
     },
     plugins: [
+      injectAppLoadingPlugin({
+        preferenceStorageKey: `${storagePrefix}${version}-settingStore`,
+      }),
       extraAppConfigPlugin({
         mode,
         root,
         version,
       }),
+      appMetadataPlugin({ buildId, version }),
       vue(),
       tailwindcss(),
       enableDevtools ? vueDevTools() : undefined,

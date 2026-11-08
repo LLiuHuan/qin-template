@@ -20,6 +20,37 @@ function defineOverridesPreferences(
   return overrides;
 }
 
+/**
+ * 稳定序列化项目默认偏好。
+ *
+ * 对象键排序后再计算标识，避免仅调整配置字段顺序就误判为默认偏好发生变化；
+ * undefined 与合并逻辑一致，视为未配置。
+ */
+function stableSerializePreferenceDefaults(value: unknown): string {
+  if (Array.isArray(value)) {
+    return `[${value.map(stableSerializePreferenceDefaults).join(',')}]`;
+  }
+  if (isPlainRecord(value)) {
+    const entries = Object.entries(value)
+      .filter(([, nestedValue]) => nestedValue !== undefined)
+      .toSorted(([left], [right]) => left.localeCompare(right));
+    return `{${entries
+      .map(
+        ([key, nestedValue]) =>
+          `${JSON.stringify(key)}:${stableSerializePreferenceDefaults(nestedValue)}`,
+      )
+      .join(',')}}`;
+  }
+  return JSON.stringify(value) ?? 'undefined';
+}
+
+/** 为项目默认偏好生成稳定标识，供浏览器缓存判断是否需要采用新基线。 */
+function createPreferenceDefaultsSignature(
+  overrides: DeepPartial<PreferenceType>,
+): string {
+  return stableSerializePreferenceDefaults(overrides);
+}
+
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -50,5 +81,9 @@ function mergePreferences(
   ) as unknown as PreferenceType;
 }
 
-export { defineOverridesPreferences, mergePreferences };
+export {
+  createPreferenceDefaultsSignature,
+  defineOverridesPreferences,
+  mergePreferences,
+};
 export type { DeepPartial };

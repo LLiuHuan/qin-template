@@ -11,11 +11,15 @@ import SettingNumber from './setting-number.vue';
 import SettingSection from './setting-section.vue';
 import SettingSwitch from './setting-switch.vue';
 import SettingToggle from './setting-toggle.vue';
+import { useLayoutCapabilities } from './use-layout-capabilities';
 
 defineOptions({ name: 'AppearanceSettings' });
 
 const settingStore = useSettingStore();
 const preferences = settingStore.preferences;
+const { hasDualSidebar, hasSidebar, isFullContent } = useLayoutCapabilities(
+  () => preferences.layout.layout,
+);
 const customColor = ref<string>(preferences.theme.primaryColor);
 let colorPreviewFrame: number | undefined;
 let colorPreviewCleanupFrame: number | undefined;
@@ -124,14 +128,17 @@ const radiusOptions = [
     <div class="mt-2">
       <SettingSwitch
         v-model="preferences.theme.semiDarkSidebar"
+        :disabled="!hasSidebar || !preferences.sidebar.enable"
         :label="$t('setting.darkSidebar')"
       />
       <SettingSwitch
         v-model="preferences.theme.semiDarkSidebarSub"
+        :disabled="!hasDualSidebar || !preferences.sidebar.enable"
         :label="$t('setting.darkSubSidebar')"
       />
       <SettingSwitch
         v-model="preferences.theme.semiDarkHeader"
+        :disabled="isFullContent || !preferences.header.enable"
         :label="$t('setting.darkHeader')"
       />
     </div>

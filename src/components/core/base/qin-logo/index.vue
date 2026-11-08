@@ -70,7 +70,7 @@ const logoText = computed(() => props.text?.trim() || 'Qin Admin');
 <template>
   <div :class="theme" class="flex h-full items-center text-lg">
     <RouterLink
-      :class="[$attrs.class, collapsed ? 'justify-center px-0' : 'gap-2 px-3']"
+      :class="[$attrs.class, collapsed ? 'justify-center px-0' : 'gap-2 px-0']"
       :to="href ?? '/'"
       class="flex h-full items-center overflow-hidden text-lg leading-normal transition-all duration-300"
     >
@@ -91,7 +91,9 @@ const logoText = computed(() => props.text?.trim() || 'Qin Admin');
       </span>
       <template v-if="!collapsed">
         <slot name="text">
-          <span class="text-foreground truncate font-semibold text-nowrap">
+          <span
+            class="text-sidebar-foreground truncate font-semibold text-nowrap"
+          >
             {{ logoText }}
           </span>
         </slot>

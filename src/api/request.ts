@@ -16,6 +16,7 @@ import {
 import AuthAPI from '@/api/core/auth';
 import { useAppConfig } from '@/composables/use-app-config';
 import { useAccessStore } from '@/store/modules/access';
+import { useSessionStore } from '@/store/modules/session';
 import { useSettingStore } from '@/store/modules/setting';
 import { useTabbarStore } from '@/store/modules/tabbar';
 import { navigateToLogin } from '@/router/core/auth-navigation';
@@ -94,7 +95,7 @@ function createRequestClient<Mode extends ResponseReturnMode = 'raw'>(
         const showExpiredModal =
           preferences.app.loginExpiredMode === 'modal' &&
           accessStore.isAccessChecked;
-        accessStore.invalidateSession();
+        useSessionStore().clearSession();
 
         if (showExpiredModal) accessStore.setLoginExpired(true);
         else {

@@ -2,16 +2,26 @@
 import { computed } from 'vue';
 
 import { useSettingStore } from '@/store/modules/setting';
-import { LayoutOptions } from '@/utils/preference';
 import SettingSection from './setting-section.vue';
 import SettingSwitch from './setting-switch.vue';
 import SettingToggle from './setting-toggle.vue';
+import { useLayoutCapabilities } from './use-layout-capabilities';
 
 defineOptions({ name: 'WorkspaceSettings' });
 
 const preferences = useSettingStore().preferences;
-const isFullContent = computed(
-  () => preferences.layout.layout === LayoutOptions.Full,
+const { hasStandardSidebar, isFullContent } = useLayoutCapabilities(
+  () => preferences.layout.layout,
+);
+const headerWidgetsAvailable = computed(
+  () => !isFullContent.value && preferences.header.enable,
+);
+const sidebarToggleAvailable = computed(
+  () =>
+    headerWidgetsAvailable.value &&
+    hasStandardSidebar.value &&
+    preferences.sidebar.enable &&
+    preferences.sidebar.collapsedButton,
 );
 </script>
 
@@ -33,38 +43,47 @@ const isFullContent = computed(
     />
     <SettingSwitch
       v-model="preferences.widget.sidebarToggle"
+      :disabled="!sidebarToggleAvailable"
       :label="$t('setting.sidebarToggle')"
     />
     <SettingSwitch
       v-model="preferences.widget.globalSearch"
+      :disabled="!headerWidgetsAvailable"
       :label="$t('setting.globalSearch')"
     />
     <SettingSwitch
       v-model="preferences.widget.themeToggle"
+      :disabled="!headerWidgetsAvailable"
       :label="$t('setting.themeButton')"
     />
     <SettingSwitch
       v-model="preferences.widget.languageToggle"
+      :disabled="!headerWidgetsAvailable"
       :label="$t('setting.languageButton')"
     />
     <SettingSwitch
       v-model="preferences.widget.timezone"
+      :disabled="!headerWidgetsAvailable"
       :label="$t('setting.timezoneButton')"
     />
     <SettingSwitch
       v-model="preferences.widget.fullscreen"
+      :disabled="!headerWidgetsAvailable"
       :label="$t('setting.fullScreenButton')"
     />
     <SettingSwitch
       v-model="preferences.widget.refresh"
+      :disabled="!headerWidgetsAvailable"
       :label="$t('setting.refreshButton')"
     />
     <SettingSwitch
       v-model="preferences.widget.notification"
+      :disabled="!headerWidgetsAvailable"
       :label="$t('setting.notificationButton')"
     />
     <SettingSwitch
       v-model="preferences.widget.lockScreen"
+      :disabled="!headerWidgetsAvailable"
       :label="$t('setting.lockScreenButton')"
     />
   </SettingSection>

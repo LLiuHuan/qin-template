@@ -30,7 +30,7 @@ interface Props {
   theme?: ThemeModeType;
 }
 
-withDefaults(defineProps<Props>(), {
+const props = withDefaults(defineProps<Props>(), {
   open: false,
   menus: () => [],
   active: '',
@@ -53,21 +53,21 @@ function handleOpenChange(value: boolean) {
 
 <template>
   <!-- 移动端导航直接使用 Shadcn Sheet，复用其焦点管理和进出场动画。 -->
-  <Sheet :open="open" @update:open="handleOpenChange">
+  <Sheet :open="props.open" @update:open="handleOpenChange">
     <SheetContent
       :close-label="$t('common.close')"
-      :class="theme"
-      :style="{ width: `min(${width}px, calc(100vw - 24px))` }"
+      :class="props.theme"
+      :style="{ width: `min(${props.width}px, calc(100vw - 24px))` }"
       class="bg-sidebar gap-0 p-0 sm:max-w-none"
       side="left"
     >
-      <div class="flex h-14 items-center px-3 pr-12">
+      <div class="flex h-14 items-center px-2 pr-12">
         <slot name="logo">
           <QinLogo
-            :src="logoSrc"
-            :src-dark="logoSrcDark"
-            :text="title"
-            :theme="theme"
+            :src="props.logoSrc"
+            :src-dark="props.logoSrcDark"
+            :text="props.title"
+            :theme="props.theme"
           />
         </slot>
       </div>
@@ -81,8 +81,8 @@ function handleOpenChange(value: boolean) {
       <div class="min-h-0 flex-1 overflow-auto overscroll-contain py-2">
         <slot>
           <LayoutMenu
-            :active="active"
-            :menus="menus"
+            :active="props.active"
+            :menus="props.menus"
             @select="(path) => emit('select', path)"
           />
         </slot>

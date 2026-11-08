@@ -7,6 +7,9 @@ export default {
     login: 'Sign in',
   },
   auth: {
+    captchaRetry: 'Refresh captcha',
+    captchaUnavailable: 'Failed to load the captcha. Refresh and try again.',
+    captchaRequired: 'Enter the verification code',
     description: 'Enter your account details to sign in.',
     forgotPassword: 'Forgot password?',
     loggingIn: 'Signing in…',

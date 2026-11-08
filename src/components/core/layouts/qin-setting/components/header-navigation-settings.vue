@@ -3,30 +3,25 @@ import { computed } from 'vue';
 
 import { $t } from '@/locales';
 import { useSettingStore } from '@/store/modules/setting';
-import {
-  HeaderModeOptions,
-  LayoutOptions,
-  NavigationStyleOptions,
-} from '@/utils/preference';
+import { HeaderModeOptions, NavigationStyleOptions } from '@/utils/preference';
 import SettingSection from './setting-section.vue';
 import SettingSwitch from './setting-switch.vue';
 import SettingToggle from './setting-toggle.vue';
+import { useLayoutCapabilities } from './use-layout-capabilities';
 
 defineOptions({ name: 'HeaderNavigationSettings' });
 
 const preferences = useSettingStore().preferences;
-const isFullContent = computed(
-  () => preferences.layout.layout === LayoutOptions.Full,
-);
-const breadcrumbLayouts = new Set<string>([
-  LayoutOptions.Left,
-  LayoutOptions.LeftDual,
-  LayoutOptions.TopLeft,
-]);
+const { hasBreadcrumb, hasSidebar, hasTopMenu, isFullContent } =
+  useLayoutCapabilities(() => preferences.layout.layout);
 const breadcrumbAvailable = computed(
-  () =>
-    preferences.header.enable &&
-    breadcrumbLayouts.has(preferences.layout.layout),
+  () => preferences.header.enable && hasBreadcrumb.value,
+);
+const headerAvailable = computed(
+  () => !isFullContent.value && preferences.header.enable,
+);
+const sidebarNavigationAvailable = computed(
+  () => hasSidebar.value && preferences.sidebar.enable,
 );
 const headerModes = computed(() => [
   { label: $t('setting.staticMode'), value: HeaderModeOptions.Static },
@@ -45,13 +40,13 @@ const headerModes = computed(() => [
     />
     <SettingToggle
       v-model="preferences.header.mode"
-      :disabled="isFullContent"
+      :disabled="!headerAvailable"
       :label="$t('setting.headerMode')"
       :options="headerModes"
     />
     <SettingToggle
       v-model="preferences.header.menuAlign"
-      :disabled="isFullContent"
+      :disabled="!headerAvailable || !hasTopMenu"
       :label="$t('setting.headerPosition')"
       :options="[
         { label: $t('setting.left'), value: 'start' },
@@ -64,7 +59,7 @@ const headerModes = computed(() => [
   <SettingSection :title="$t('setting.navigation')">
     <SettingToggle
       v-model="preferences.navigation.styleType"
-      :disabled="isFullContent"
+      :disabled="!sidebarNavigationAvailable"
       :label="$t('setting.menuStyle')"
       :options="[
         {
@@ -76,7 +71,7 @@ const headerModes = computed(() => [
     />
     <SettingSwitch
       v-model="preferences.navigation.accordion"
-      :disabled="isFullContent"
+      :disabled="!sidebarNavigationAvailable"
       :label="$t('setting.menuAccordion')"
     />
   </SettingSection>

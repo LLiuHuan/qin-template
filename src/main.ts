@@ -7,15 +7,14 @@ import { setupI18n } from './locales';
 import { initStore, store } from './store';
 import { initRouter, router } from './router';
 import { useSessionStore } from './store/modules/session';
+import { initializeCrossTabSync } from './store/cross-tab-sync';
 import { registerAccessDirective } from './directives/access';
-
-function reportApplicationError(error: unknown): void {
-  if (typeof globalThis.reportError === 'function') {
-    globalThis.reportError(error);
-    return;
-  }
-  console.error(error);
-}
+import {
+  configureErrorReporter,
+  installGlobalErrorHandlers,
+  installVueErrorHandler,
+  reportApplicationError,
+} from './utils/error-reporter';
 
 function renderStartupError(): void {
   const container = document.querySelector<HTMLElement>('#app');
@@ -26,8 +25,12 @@ function renderStartupError(): void {
 
 /** 按依赖顺序完成基础设施注册，避免守卫读取尚未初始化的 Store。 */
 async function bootstrap(): Promise<void> {
+  configureErrorReporter({
+    getContext: () => ({ route: router.currentRoute.value.fullPath }),
+  });
+  installGlobalErrorHandlers();
   const app = createApp(App);
-  app.config.errorHandler = reportApplicationError;
+  installVueErrorHandler(app);
 
   initStore(app);
   registerAccessDirective(app);
@@ -35,10 +38,11 @@ async function bootstrap(): Promise<void> {
   initRouter(app);
   await setupI18n(app);
   await router.isReady();
+  initializeCrossTabSync(router);
   app.mount('#app');
 }
 
 void bootstrap().catch((error: unknown) => {
-  reportApplicationError(error);
+  reportApplicationError(error, { source: 'bootstrap' });
   renderStartupError();
 });

@@ -19,6 +19,7 @@ interface LayoutNavigationProps {
   sideCollapseWidth: number;
   sidebarAutoActivateChild: boolean;
   sidebarCollapsed: boolean;
+  sidebarCollapsedShowTitle: boolean;
   sidebarExpandOnHover: boolean;
   sidebarExtraCollapsed: boolean;
   sidebarExtraCollapsedWidth: number;
@@ -148,8 +149,14 @@ export function useLayoutNavigation(
   const desktopSidebarWidth = computed(() =>
     sidebarVisualCollapsed.value
       ? mode.hasRail.value
-        ? props.sidebarExtraCollapsedWidth
-        : props.sideCollapseWidth
+        ? Math.max(
+            props.sidebarExtraCollapsedWidth,
+            props.sidebarCollapsedShowTitle ? 64 : 0,
+          )
+        : Math.max(
+            props.sideCollapseWidth,
+            props.sidebarCollapsedShowTitle ? 64 : 0,
+          )
       : props.sidebarWidth,
   );
   // 顶部通栏 + 侧边导航布局中，Logo 属于 Header，不应跟随下方侧栏折叠。

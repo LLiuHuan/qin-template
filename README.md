@@ -4,6 +4,8 @@
 
 工程保持单应用结构，不引入 monorepo。布局内部按展示组件、领域设置和 composable 拆分，在保证职责清晰的同时避免模板使用者承担额外的 workspace 与发包成本。
 
+运行环境要求 Node.js 20.19+（或 22.12+）和 pnpm 10+；具体 pnpm 版本以 `packageManager` 字段为准。
+
 ## 开始使用
 
 ```bash
@@ -18,7 +20,34 @@ pnpm check
 pnpm run build
 ```
 
-项目不内置测试代码。新增 shadcn-vue 组件时使用：
+运行自动化测试：
+
+```bash
+pnpm test
+pnpm test:watch
+pnpm test:e2e
+```
+
+`test:e2e` 会启动本地开发服务并使用 Playwright Chromium 覆盖游客跳转、登录后全局搜索和移动端导航。首次运行前执行 `pnpm exec playwright install chromium`。
+
+## 项目默认偏好
+
+项目通过 `src/preferences.json` 覆盖框架内置偏好：只填写需要替换的字段，其余字段继续采用框架默认值。例如：
+
+```json
+{
+  "app": {
+    "name": "Project Admin"
+  },
+  "sidebar": {
+    "width": 260
+  }
+}
+```
+
+推荐先在偏好面板中完成配置，点击“复制配置”，然后用复制结果完整覆盖 `src/preferences.json`。这是项目默认偏好的唯一配置入口，不需要修改或维护任何 TypeScript 文件。应用会识别项目默认偏好内容的变化，并在下一次启动时自动采用新的偏好基线；仅调整字段顺序不会触发重置。存储版本与兼容迁移由框架内部处理，项目使用者无需维护。
+
+新增 shadcn-vue 组件时使用：
 
 ```bash
 pnpm dlx shadcn-vue@latest add <component>
@@ -53,6 +82,7 @@ src/
 - `QinLayout` 是布局渲染入口；布局模式、滚动行为、菜单工具分别位于对应 hooks 中。
 - `components/core` 不直接依赖具体业务；`components/ui` 可由 shadcn-vue 更新或替换。
 - `routes/async.ts` 是本地动态路由和菜单的聚合入口，避免维护两份菜单配置。
+- `vite/plugins` 只保留运行时配置、首屏加载和部署版本元数据等单应用确实需要的插件。
 
 ## 路由与菜单
 
@@ -66,6 +96,25 @@ src/
 - `fixedTab`：固定页签。
 - `keepAlive`：是否缓存页面。
 - `href` / `openInNewWindow`：外部链接。
+- `iframeSrc`：在内容区内嵌的站内绝对路径或 HTTP(S) 地址。
+- `iframeAllow` / `iframeSandbox`：按目标系统需要收紧或扩展 iframe 权限。
+
+后端菜单只需要返回 `meta.iframeSrc`，框架会自动挂载统一的 iframe 页面；也兼容后端把 `component` 写成 `IFrameView`。本地路由受 Vue Router 类型约束，需要显式声明统一页面组件：
+
+```ts
+{
+  path: '/resources/report',
+  name: 'EmbeddedReport',
+  component: () => import('@/views/shared/iframe/index.vue'),
+  meta: {
+    title: 'route.embeddedReport',
+    iframeSrc: 'https://reports.example.com',
+    keepAlive: true,
+  },
+}
+```
+
+iframe 默认启用 sandbox、严格来源 referrer policy、加载反馈、重新加载和外部打开能力，并跟随标签页 KeepAlive。目标站点仍需允许被嵌入；生产环境还应在 Web 服务器的 CSP `frame-src` 中配置可信域名。HTTPS 主站不会加载 HTTP iframe。
 
 多级示例菜单仅用于布局开发。开发模式由 `.env.development` 默认开启，生产环境通过 `VITE_ENABLE_EXAMPLE_ROUTES=false` 排除。
 
@@ -77,15 +126,17 @@ src/
 
 ## 持续集成
 
-`.github/workflows/quality.yml` 会在主分支推送和 Pull Request 时使用锁文件安装依赖，并执行 `pnpm run check` 与生产构建。模板按当前约定不包含测试任务；业务项目增加测试后，可以在同一工作流中追加对应命令。
+`.github/workflows/quality.yml` 会在主分支推送和 Pull Request 时使用锁文件安装依赖，并执行格式、Lint、类型检查、Vitest 单元测试、生产构建、体积阈值检查和 Playwright 浏览器冒烟测试。`pnpm build:analyze` 可在本地构建后按原始体积和 Gzip 体积列出主要 JS/CSS 资源。
 
 ## 登录与用户会话
 
 认证适配边界位于 `src/api/core`：登录请求 `/auth/login`，用户资料请求 `/user/info`，权限码请求 `/auth/codes`。登录响应支持常见的 `accessToken` 或 `token` 字段以及业务 `data` 包装；页面不直接解析后端响应。
 
-所有非核心路由默认要求登录，业务路由在会话恢复后按 `frontend`、`backend` 或 `mixed` 模式动态注册。后端路由组件只能映射到 `src/views` 中构建期已知的 Vue 文件，重复名称、核心路径覆盖、非法重定向或缺少渲染目标都会终止权限初始化并进入异常页。混合模式允许后端只返回路由标识和权限信息，再由 `router/modules` 中的同名本地路由补充页面组件。
+所有非核心路由默认要求登录，业务路由在会话恢复后按 `frontend`、`backend` 或 `mixed` 模式动态注册。后端路由组件只能映射到 `src/views` 中构建期已知的 Vue 文件，`system/user` 和 `system/user/index` 两种路径都会匹配对应的 `index.vue`；路由名称、路径、元数据、重复名称、核心路径覆盖、非法重定向或缺少渲染目标都会经过校验，异常时终止权限初始化并进入错误页。混合模式允许后端只返回路由标识和权限信息，再由 `router/modules` 中的同名本地路由补充页面组件。
 
 布局通过 `sessionStore` 读取用户，不在组件内硬编码账号。Token 失效、退出和账号切换都会注销上一会话的动态路由；异步请求返回时也会校验会话版本，避免旧账号的用户信息或菜单写入新会话。
+
+同源浏览器标签页通过 `BroadcastChannel` 同步，并使用 `storage` 事件作为兼容通道。登录、退出和会话失效消息不包含 Token 或用户资料；主题、颜色、布局、语言等偏好会同步完整快照并进行事件去重和顺序收敛。业务标签页列表不会同步，因此不同窗口可以独立处理不同任务。
 
 锁屏会持久保持到成功解锁或退出登录，刷新和重新打开页面不会自动跳过。解锁复用当前账号和 `/auth/login` 重新认证，并使用后端返回结果刷新会话；不会在浏览器中保存明文密码或另设一套前端锁屏密码。历史会话缺少登录账号时，需要先重新登录一次。
 
@@ -108,11 +159,42 @@ import { AccessControl } from '@/components/core/base/access-control';
 
 默认数组语义为满足任意一项，`.all` 或 `strategy="all"` 表示必须全部满足。同时传入 `roles` 和 `codes` 时，两组要求都必须满足。前端权限仅用于界面控制，生产后端仍必须对每个接口独立鉴权。
 
+## 接口类型生成
+
+项目通过 `@hey-api/openapi-ts` 从 Apifox 导出的 OpenAPI 文档生成请求与响应类型，但不会生成另一套请求客户端。生成结果位于 `src/api/generated`，业务 API 仍使用现有 Axios 或 Alova 封装：
+
+```bash
+# 使用 Apifox 提供的 OpenAPI URL
+APIFOX_OPENAPI_URL="https://example.apifox.cn/api/v1/projects/.../export-openapi" pnpm api:generate
+
+# 或使用本地导出的 JSON/YAML 文件
+OPENAPI_SCHEMA_PATH="./openapi.json" pnpm api:generate
+```
+
+OpenAPI 地址可能包含访问凭证，不要写入 `VITE_*` 环境变量、仓库文件或前端构建产物。生成目录应视为只读依赖，接口变化后重新生成，不要直接修改生成文件。
+
+## 页面离开保护
+
+有编辑状态的业务页面可以使用 `usePageLeaveGuard` 注册 dirty 状态：
+
+```ts
+const dirty = computed(() => JSON.stringify(form) !== initialSnapshot);
+const { clear } = usePageLeaveGuard(dirty);
+
+async function save() {
+  await saveForm(form);
+  clear();
+}
+```
+
+统一保护会覆盖路由跳转、单个或批量关闭标签、内容刷新、整页刷新和退出登录。页面不应自行重复注册 `beforeunload` 或标签关闭弹窗。
+
 ## 环境变量
 
 通用配置位于 `.env`：
 
 - `VITE_BASE_URL`：部署基础路径。
+- `VITE_BUILD_ID`：可选构建标识，CI 推荐传提交 SHA；省略时使用构建时间。
 - `VITE_PORT`：开发服务端口。
 - `VITE_API_PROXY_URL`：开发环境 API 代理目标。
 - `VITE_ROUTER_HISTORY`：`history` 或 `hash`。
@@ -121,6 +203,12 @@ import { AccessControl } from '@/components/core/base/access-control';
 - `VITE_DEVTOOLS`：设置为 `true` 时仅在非 production 模式启用 Vue DevTools Vite 插件。
 
 `VITE_PORT`、`VITE_BASE_URL` 和 `VITE_API_PROXY_URL` 会在 Vite 启动时校验，配置错误会直接终止构建，避免无效值进入部署产物。所有 `VITE_*` 变量都会暴露给浏览器，禁止在其中保存密钥、私钥或后端凭据。
+
+生产构建会生成 `_app.config.js` 和 `_app.version.json`。前者用于部署后替换 `VITE_GLOB_*` 运行时配置；后者包含版本与构建标识，偏好设置中的“检查更新”会轮询该文件，避免依赖各类静态服务器表现不一致的 `ETag`。入口页还会在 Vue 启动前恢复缓存的明暗主题并显示轻量加载态，减少白屏和主题闪烁。
+
+应用统一捕获 Vue、脚本、未处理 Promise、静态资源、路由和启动异常，并在上报前执行脱敏、限长和短时间去重。默认使用浏览器原生错误通道或控制台；生产项目可以通过 `configureErrorReporter` 注入 Sentry 或自有监控适配器。后台布局还会在断网和网络恢复时展示状态提示。
+
+通知入口默认关闭。业务项目接入通知接口并向 `LayoutHeaderActions` 传入通知数据、已读和选择事件后，再通过偏好配置开启，避免模板展示没有数据来源的空入口。顶栏和偏好面板共用同一份时区选项；从缓存或业务代码写入的时区仍会通过 `Intl` 校验，非法值自动回退到项目默认时区。
 
 ## 本地存储
 

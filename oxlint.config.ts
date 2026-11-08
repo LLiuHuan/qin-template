@@ -54,6 +54,29 @@ export default defineConfig({
   ],
   overrides: [
     {
+      excludeFiles: ['src/components/ui/**'],
+      files: ['src/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx,vue}'],
+      rules: {
+        'no-restricted-imports': [
+          'error',
+          {
+            paths: [
+              {
+                message:
+                  '请通过 src/components/ui 中的公共组件使用 Reka UI，不要在业务或框架代码中直接依赖。',
+                name: 'reka-ui',
+              },
+              {
+                message:
+                  '请通过 src/components/ui/sonner 使用通知能力，不要在业务或框架代码中直接依赖。',
+                name: 'vue-sonner',
+              },
+            ],
+          },
+        ],
+      },
+    },
+    {
       files: ['*.d.ts', '**/*.d.ts'],
       rules: {
         'import/no-unassigned-import': 'off',

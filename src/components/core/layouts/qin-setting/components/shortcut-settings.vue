@@ -5,6 +5,7 @@ import { useSettingStore } from '@/store/modules/setting';
 import { Kbd, KbdGroup } from '@/components/ui/kbd';
 import { Switch } from '@/components/ui/switch';
 import { $t } from '@/locales';
+import { getShortcutModifierLabels } from '@/utils/common';
 import SettingItem from './setting-item.vue';
 import SettingSection from './setting-section.vue';
 import SettingSwitch from './setting-switch.vue';
@@ -12,25 +13,26 @@ import SettingSwitch from './setting-switch.vue';
 defineOptions({ name: 'ShortcutSettings' });
 
 const preferences = useSettingStore().preferences;
+const shortcutLabels = getShortcutModifierLabels();
 const shortcutItems = computed(() => [
   {
     key: 'globalSearch' as const,
-    keys: ['⌘', 'K'],
+    keys: [shortcutLabels.primary, 'K'],
     label: $t('setting.globalSearch'),
   },
   {
     key: 'globalPreferences' as const,
-    keys: ['⌘', ','],
+    keys: [shortcutLabels.primary, ','],
     label: $t('setting.shortcutPreferences'),
   },
   {
     key: 'globalLogout' as const,
-    keys: ['⌥', 'Q'],
+    keys: [shortcutLabels.alternate, 'Q'],
     label: $t('setting.shortcutLogout'),
   },
   {
     key: 'globalLockScreen' as const,
-    keys: ['⌥', 'L'],
+    keys: [shortcutLabels.alternate, 'L'],
     label: $t('header.lockScreen'),
   },
   {

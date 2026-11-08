@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import { Moon, PanelLeft, PanelRight, PanelTop, Sun } from 'lucide';
 
-import { QinIcon } from '@/components/core/base';
+import { QinIcon, QinMorphIcon } from '@/components/core/base';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -130,14 +131,14 @@ function toggleTheme(event: MouseEvent): void {
           size="icon"
           variant="ghost"
         >
-          <QinIcon
+          <QinMorphIcon
             class="size-4.5"
             :icon="
               currentAuthLayout === 'panel-left'
-                ? 'lucide:panel-left'
+                ? PanelLeft
                 : currentAuthLayout === 'panel-center'
-                  ? 'lucide:panel-top'
-                  : 'lucide:panel-right'
+                  ? PanelTop
+                  : PanelRight
             "
           />
         </Button>
@@ -195,18 +196,12 @@ function toggleTheme(event: MouseEvent): void {
       :aria-label="
         settingStore.isDark ? $t('header.themeLight') : $t('header.themeDark')
       "
-      class="auth-theme-toggle text-muted-foreground hover:bg-accent hover:text-foreground size-8 rounded-full shadow-none"
-      :data-dark="settingStore.isDark"
+      class="text-muted-foreground hover:bg-accent hover:text-foreground size-8 rounded-full shadow-none"
       size="icon"
       variant="ghost"
       @click="toggleTheme"
     >
-      <span class="auth-theme-icon">
-        <QinIcon
-          class="size-4.5"
-          :icon="settingStore.isDark ? 'ri:sun-fill' : 'ri:moon-line'"
-        />
-      </span>
+      <QinMorphIcon class="size-4.5" :icon="settingStore.isDark ? Sun : Moon" />
     </Button>
   </div>
 </template>
@@ -256,28 +251,5 @@ function toggleTheme(event: MouseEvent): void {
 .auth-color-picker:hover .auth-palette-trigger,
 .auth-color-picker:focus-within .auth-palette-trigger {
   color: var(--primary);
-}
-
-.auth-theme-icon {
-  display: grid;
-  width: 22px;
-  height: 22px;
-  place-items: center;
-  border-radius: 50%;
-  transition: transform 0.22s ease;
-}
-
-.auth-theme-toggle:hover .auth-theme-icon {
-  transform: rotate(12deg) scale(1.06);
-}
-
-.auth-theme-toggle[data-dark='true']:hover .auth-theme-icon {
-  transform: rotate(-20deg) scale(1.06);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .auth-theme-icon {
-    transition: none;
-  }
 }
 </style>

@@ -19,7 +19,7 @@ const SidebarCollapseDefaults = {
   /** 侧边栏折叠时，是否显示 title */
   collapsedShowTitle: false,
   /** 侧边栏折叠宽度 */
-  collapseWidth: 60,
+  collapseWidth: 64,
   /** 侧边栏扩展区域是否折叠 */
   extraCollapse: false,
   /** 双列菜单第二列是否固定在布局中 */
@@ -27,7 +27,7 @@ const SidebarCollapseDefaults = {
   /** 双列菜单第一列是否折叠为纯图标模式 */
   mixedCollapse: false,
   /** 侧边栏扩展区域折叠宽度 */
-  extraCollapsedWidth: 60,
+  extraCollapsedWidth: 64,
 };
 
 /**

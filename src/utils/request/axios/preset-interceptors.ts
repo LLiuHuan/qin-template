@@ -1,4 +1,4 @@
-import type { AxiosError, InternalAxiosRequestConfig } from 'axios';
+import type { InternalAxiosRequestConfig } from 'axios';
 import type { RequestClient } from './request-client';
 import type {
   MakeErrorMessageFn,
@@ -38,6 +38,53 @@ class BusinessRequestError extends Error {
     this.code = code;
     this.response = response;
   }
+}
+
+/**
+ * GoFrame 业务码：CodeNotAuthorized（61）表示登录身份失效。
+ * 后端中间件用 HTTP 200 + 业务码返回鉴权失败，因此不能只看 HTTP 状态。
+ */
+const BUSINESS_CODE_NOT_AUTHORIZED = 61;
+
+/** GoFrame 业务码：CodeSecurityReason（62）表示已登录但缺少权限。 */
+const BUSINESS_CODE_SECURITY_REASON = 62;
+
+/** 判断错误是否表示登录身份失效：HTTP 401 或后端业务码 61。 */
+export function isUnauthorizedError(error: unknown): boolean {
+  if (error instanceof BusinessRequestError) {
+    return Number(error.code) === BUSINESS_CODE_NOT_AUTHORIZED;
+  }
+  return axios.isAxiosError(error) && error.response?.status === 401;
+}
+
+/** 判断错误是否表示已登录但缺少权限：HTTP 403 或后端业务码 62。 */
+export function isForbiddenError(error: unknown): boolean {
+  if (error instanceof BusinessRequestError) {
+    return Number(error.code) === BUSINESS_CODE_SECURITY_REASON;
+  }
+  return axios.isAxiosError(error) && error.response?.status === 403;
+}
+
+/**
+ * 取出可重放的原请求配置。
+ *
+ * 业务错误不经过 axios 的 reject 分支，原始配置挂在 `response.config` 上；
+ * 只有拿到它才能在刷新令牌后重放原请求。
+ */
+function requestConfigOf(
+  error: unknown,
+): (InternalAxiosRequestConfig & { __isRetryRequest?: boolean }) | undefined {
+  if (error instanceof BusinessRequestError) {
+    return error.response.config as
+      | (InternalAxiosRequestConfig & { __isRetryRequest?: boolean })
+      | undefined;
+  }
+  if (axios.isAxiosError(error)) {
+    return error.config as
+      | (InternalAxiosRequestConfig & { __isRetryRequest?: boolean })
+      | undefined;
+  }
+  return undefined;
 }
 
 export function defaultResponseInterceptor({
@@ -109,11 +156,10 @@ export function authenticateResponseInterceptor({
 
   return {
     async rejected(error: unknown) {
-      const axiosError = error as AxiosError;
-      const config = axiosError.config as
-        | (InternalAxiosRequestConfig & { __isRetryRequest?: boolean })
-        | undefined;
-      if (axiosError.response?.status !== 401 || !config) throw error;
+      // HTTP 401 和后端业务码 61 都表示登录身份失效；后者是 GoFrame 中间件的实际返回形式。
+      // HTTP 401 and backend business code 61 both mean the session expired; the latter is what the GoFrame middleware actually returns.
+      const config = requestConfigOf(error);
+      if (!isUnauthorizedError(error) || !config) throw error;
 
       const refreshEnabled =
         typeof enableRefreshToken === 'function'

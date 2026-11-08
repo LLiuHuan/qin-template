@@ -75,13 +75,16 @@ function flattenMenus(
 
 <template>
   <CommandDialog
+    content-class="!top-[8dvh] max-h-[calc(100dvh-4rem)] !translate-y-0 sm:!top-[50%] sm:max-h-none sm:!translate-y-[-50%]"
     :description="$t('search.description')"
-    :open="open"
+    :open="props.open"
     :title="$t('search.title')"
     @update:open="emit('update:open', $event)"
   >
     <CommandInput :placeholder="$t('search.placeholder')" />
-    <CommandList class="max-h-[min(420px,60vh)]">
+    <CommandList
+      class="max-h-[min(360px,52dvh)] overscroll-contain sm:max-h-[min(420px,60vh)]"
+    >
       <CommandEmpty>
         <div
           class="text-muted-foreground flex h-24 flex-col items-center justify-center gap-2 text-sm"

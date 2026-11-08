@@ -3,12 +3,14 @@ import { useEventListener } from '@vueuse/core';
 import { useRouter } from 'vue-router';
 
 import { i18n } from '@/locales';
+import { confirmPageLeave } from '@/composables/use-page-leave-guard';
 import { useSessionStore } from '@/store/modules/session';
 import { useAccessStore } from '@/store/modules/access';
 import { useSettingStore } from '@/store/modules/setting';
 import { isSupportedLocale } from '@/locales/constants';
 import { useTabbarStore } from '@/store/modules/tabbar';
 import { ThemeModeOptions } from '@/utils/preference';
+import { isValidTimezone } from '@/utils/common';
 import { routesToMenus } from '@/utils/router';
 import { runThemeTransition } from '@/utils/ui/theme-transition';
 
@@ -55,11 +57,8 @@ export function useBasicLayout() {
     lockScreenRef.value?.requestLock();
   }
 
-  function verifyLockPassword(password: string): Promise<boolean> {
-    return sessionStore.verifyCurrentPassword(password);
-  }
-
   async function logoutToLogin(redirect?: string): Promise<void> {
+    if (!(await confirmPageLeave())) return;
     lockScreenRef.value?.clearLockState();
     // Store 会在服务端退出失败时仍清理本地身份，避免残留半失效会话。
     await sessionStore.logout();
@@ -99,9 +98,10 @@ export function useBasicLayout() {
   }
 
   function handleTimezoneChange(timezone: string): void {
-    preferences.app.timezone = timezone;
+    if (isValidTimezone(timezone)) preferences.app.timezone = timezone;
   }
 
+  /** 全局搜索位于布局插槽中，选择结果需要由宿主完成实际导航。 */
   function handleMenuSelect(path: string): void {
     if (/^https?:\/\//u.test(path)) {
       globalThis.open(path, '_blank', 'noopener,noreferrer');
@@ -110,7 +110,13 @@ export function useBasicLayout() {
     void router.push(path);
   }
 
-  function handleRefresh(): void {
+  /** 个人中心是每个登录账号都可访问的静态路由，因此直接按路径导航。 */
+  function openProfile(): void {
+    void router.push('/account/profile');
+  }
+
+  async function handleRefresh(): Promise<void> {
+    if (!(await confirmPageLeave())) return;
     router.go(0);
   }
 
@@ -156,6 +162,7 @@ export function useBasicLayout() {
     handleTimezoneChange,
     headerTheme,
     menus,
+    openProfile,
     preferences,
     requestLock,
     screenLocked,
@@ -163,6 +170,5 @@ export function useBasicLayout() {
     settingStore,
     sidebarSubTheme,
     sidebarTheme,
-    verifyLockPassword,
   };
 }

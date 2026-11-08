@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue';
-import { useEventListener, useTimeoutFn } from '@vueuse/core';
+import { useEventListener } from '@vueuse/core';
+import { Pin, PinOff } from 'lucide';
 
-import { QinIcon } from '@/components/core/base';
+import { notify, QinIcon, QinMorphIcon } from '@/components/core/base';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -39,7 +40,7 @@ import ShortcutSettings from './components/shortcut-settings.vue';
 
 defineOptions({ name: 'QinSetting' });
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     showFloatingTrigger?: boolean;
   }>(),
@@ -52,6 +53,7 @@ const settingStore = useSettingStore();
 const tabbarStore = useTabbarStore();
 const preferences = settingStore.preferences;
 const open = defineModel<boolean>('open', { default: false });
+const FLOATING_BUTTON_DEFAULT_CENTER_RATIO = 0.42;
 const FLOATING_BUTTON_FALLBACK_SIZE = 40;
 const FLOATING_BUTTON_VIEWPORT_GAP = 12;
 const storedFloatingButtonPosition = localStg.get(
@@ -64,9 +66,9 @@ const initialFloatingButtonTop =
   typeof storedFloatingButtonTop === 'number' &&
   Number.isFinite(storedFloatingButtonTop)
     ? storedFloatingButtonTop
-    : Math.max(
-        FLOATING_BUTTON_VIEWPORT_GAP,
-        (globalThis.innerHeight || 800) - 120,
+    : Math.round(
+        (globalThis.innerHeight || 800) * FLOATING_BUTTON_DEFAULT_CENTER_RATIO -
+          FLOATING_BUTTON_FALLBACK_SIZE / 2,
       );
 const floatingButtonPosition = ref({
   left:
@@ -92,14 +94,6 @@ const suppressTriggerClick = ref(false);
 const scrollContainer = ref<HTMLElement>();
 const activeTab = ref<'appearance' | 'general' | 'layout' | 'shortcut'>(
   'appearance',
-);
-const copyState = ref<'failed' | 'idle' | 'success'>('idle');
-const { start: startCopyReset } = useTimeoutFn(
-  () => {
-    copyState.value = 'idle';
-  },
-  2000,
-  { immediate: false },
 );
 const tabs = computed(() => [
   {
@@ -137,12 +131,22 @@ const emit = defineEmits<{
   clearAndLogout: [];
 }>();
 
-async function handleCopyPreferences() {
-  copyState.value = (await settingStore.copyPreferences())
-    ? 'success'
-    : 'failed';
+const COPY_NOTIFICATION_DURATION = 8000;
 
-  startCopyReset();
+async function handleCopyPreferences() {
+  const copied = await settingStore.copyPreferences();
+  const id = 'preferences-copy';
+  if (copied) {
+    notify($t('preferences.action.copySuccessMessage'), {
+      duration: COPY_NOTIFICATION_DURATION,
+      id,
+    });
+    return;
+  }
+  notify($t('preferences.action.copyFailedMessage'), {
+    duration: COPY_NOTIFICATION_DURATION,
+    id,
+  });
 }
 
 async function handleClearAndLogout() {
@@ -304,7 +308,7 @@ useEventListener(globalThis, 'keydown', handleKeydown);
 
 <template>
   <Sheet v-model:open="open">
-    <SheetTrigger v-if="showFloatingTrigger" as-child>
+    <SheetTrigger v-if="props.showFloatingTrigger" as-child>
       <Button
         :aria-label="$t('preferences.open')"
         :style="floatingButtonStyle"
@@ -334,19 +338,18 @@ useEventListener(globalThis, 'keydown', handleKeydown);
       class="w-[92vw] gap-0 p-0 sm:max-w-sm"
       :close-label="$t('common.close')"
     >
-      <SheetHeader class="border-border border-b px-5 py-4 pr-24 text-left">
+      <SheetHeader class="border-border border-b px-5 py-4 pr-32 text-left">
         <SheetTitle class="text-base">
           {{ $t('preferences.title') }}
         </SheetTitle>
         <SheetDescription class="text-xs">
           {{ $t('preferences.description') }}
         </SheetDescription>
-        <div class="absolute top-3.5 right-11 flex items-center gap-1">
+        <div class="absolute top-3 right-12 flex items-center gap-1">
           <Button
             :aria-label="$t('preferences.action.reset')"
             class="group/reset relative"
             size="icon-sm"
-            :title="$t('preferences.action.reset')"
             variant="ghost"
             @click="settingStore.resetPreferences"
           >
@@ -373,52 +376,59 @@ useEventListener(globalThis, 'keydown', handleKeydown);
                 !preferences.app.enableStickyPreferencesNavigationBar
             "
           >
-            <QinIcon
+            <QinMorphIcon
               class="transition-transform duration-200 group-hover/pin:-rotate-12"
               :icon="
                 preferences.app.enableStickyPreferencesNavigationBar
-                  ? 'lucide:pin'
-                  : 'lucide:pin-off'
+                  ? Pin
+                  : PinOff
               "
             />
           </Button>
         </div>
       </SheetHeader>
 
-      <Tabs v-model="activeTab" class="min-h-0 flex-1 gap-0">
-        <div
-          :class="{
-            'sticky top-0 z-10':
-              preferences.app.enableStickyPreferencesNavigationBar,
-          }"
-          class="border-border bg-background/95 border-b px-4 py-3 backdrop-blur"
-        >
-          <TabsList class="grid h-auto w-full grid-cols-4 rounded-md p-1">
-            <TabsTrigger
+      <div
+        ref="scrollContainer"
+        class="min-h-0 flex-1 overflow-y-auto"
+        data-slot="preferences-scroll-area"
+      >
+        <Tabs v-model="activeTab" class="gap-0">
+          <div
+            :class="{
+              'sticky top-0 z-10':
+                preferences.app.enableStickyPreferencesNavigationBar,
+            }"
+            class="border-border bg-background/95 border-b px-4 py-3 backdrop-blur"
+            data-slot="preferences-tabs-header"
+          >
+            <TabsList class="grid h-auto w-full grid-cols-4 rounded-md p-1">
+              <TabsTrigger
+                v-for="tab in tabs"
+                :key="tab.value"
+                :value="tab.value"
+                class="hover:text-foreground h-8 gap-1.5 rounded-sm px-1 text-xs transition-[color,background-color,transform,box-shadow] duration-200 ease-out hover:scale-[1.02] active:scale-[0.98] data-[state=active]:shadow-sm"
+              >
+                <QinIcon :icon="tab.icon" class="size-3.5" />
+                {{ tab.label }}
+              </TabsTrigger>
+            </TabsList>
+          </div>
+
+          <div class="px-4">
+            <TabsContent
               v-for="tab in tabs"
               :key="tab.value"
               :value="tab.value"
-              class="hover:text-foreground h-8 gap-1.5 rounded-sm px-1 text-xs transition-[color,background-color,transform,box-shadow] duration-200 ease-out hover:scale-[1.02] active:scale-[0.98] data-[state=active]:shadow-sm"
+              class="m-0"
             >
-              <QinIcon :icon="tab.icon" class="size-3.5" />
-              {{ tab.label }}
-            </TabsTrigger>
-          </TabsList>
-        </div>
-
-        <div ref="scrollContainer" class="min-h-0 flex-1 overflow-y-auto px-4">
-          <TabsContent
-            v-for="tab in tabs"
-            :key="tab.value"
-            :value="tab.value"
-            class="m-0"
-          >
-            <div class="preference-tab-content">
-              <component :is="tab.component" />
-            </div>
-          </TabsContent>
-        </div>
-      </Tabs>
+              <div class="preference-tab-content">
+                <component :is="tab.component" />
+              </div>
+            </TabsContent>
+          </div>
+        </Tabs>
+      </div>
 
       <div class="border-border space-y-2 border-t p-4">
         <Button
@@ -428,22 +438,8 @@ useEventListener(globalThis, 'keydown', handleKeydown);
           variant="outline"
           @click="handleCopyPreferences"
         >
-          <QinIcon
-            :icon="
-              copyState === 'success'
-                ? 'lucide:check'
-                : copyState === 'failed'
-                  ? 'lucide:circle-alert'
-                  : 'lucide:copy'
-            "
-          />
-          {{
-            copyState === 'success'
-              ? $t('preferences.action.copied')
-              : copyState === 'failed'
-                ? $t('preferences.action.copyFailed')
-                : $t('preferences.action.copy')
-          }}
+          <QinIcon icon="lucide:copy" />
+          {{ $t('preferences.action.copy') }}
         </Button>
         <AlertDialog>
           <AlertDialogTrigger as-child>

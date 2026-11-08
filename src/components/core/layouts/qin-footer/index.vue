@@ -12,7 +12,7 @@ interface Props {
   text?: string;
 }
 
-withDefaults(defineProps<Props>(), {
+const props = withDefaults(defineProps<Props>(), {
   height: FooterDefaults.height,
   fixed: FooterDefaults.fixed,
   text: 'Qin Admin',
@@ -22,15 +22,15 @@ withDefaults(defineProps<Props>(), {
 <template>
   <!-- 页脚区域：fixed=true 时吸附在当前布局容器底部。 -->
   <footer
-    :class="{ 'sticky bottom-0 z-20': fixed }"
-    :style="{ height: `${height}px` }"
+    :class="{ 'sticky bottom-0 z-20': props.fixed }"
+    :style="{ height: `${props.height}px` }"
     class="qin-layout-footer border-border bg-background/95 shrink-0 border-t backdrop-blur"
   >
     <slot>
       <div
         class="text-muted-foreground flex h-full items-center justify-center px-4 text-xs"
       >
-        {{ text }}
+        {{ props.text }}
       </div>
     </slot>
   </footer>

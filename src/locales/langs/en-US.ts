@@ -4,15 +4,31 @@ type DefaultLocaleMessages = typeof import('./zh-CN').default;
 
 export default {
   common: {
+    actions: 'Actions',
     cancel: 'Cancel',
     close: 'Close',
     closeTab: 'Close {title}',
     confirm: 'Confirm',
     decrease: 'Decrease {label}',
+    delete: 'Delete',
+    edit: 'Edit',
     home: 'Home',
     loading: 'Loading page',
     increase: 'Increase {label}',
+    nextPage: 'Next page',
+    previousPage: 'Previous page',
     untitledPage: 'Untitled page',
+  },
+  pageLeave: {
+    description:
+      'This page has unsaved changes that will be lost if you leave.',
+    leave: 'Discard and leave',
+    stay: 'Stay on page',
+    title: 'Leave this page?',
+  },
+  network: {
+    offline: 'You are offline. Some actions are temporarily unavailable.',
+    restored: 'Network connection restored.',
   },
   route: {
     dashboard: 'Dashboard',
@@ -105,9 +121,9 @@ export default {
     defaultName: 'User',
     loginAgain: 'Sign in again',
     loginSuccessDescription: 'Welcome back, {name}',
-    loginSuccessTitle: 'Signed in successfully',
     logout: 'Sign out',
     menu: "{name}'s user menu",
+    profile: 'Profile',
     sessionExpiredDescription:
       'Your session has expired. Sign in again to continue.',
     sessionExpiredTitle: 'Session expired',
@@ -126,16 +142,25 @@ export default {
   lock: {
     defaultUser: 'User',
     hidePassword: 'Hide password',
-    passwordError: 'Incorrect password. Try again.',
-    passwordRequired: 'Enter your current account password',
-    prompt: 'Enter your current account password',
+    passwordError: 'Incorrect lock password. Try again.',
+    passwordRequired: 'Enter your lock password',
+    prompt: 'Enter your lock password',
     reauthenticationRequired:
       'This session cannot verify your password. Please sign in again.',
-    relogin: 'Sign in again',
+    relogin: 'Back to sign in',
+    setupDone: 'Lock password saved. Enter it to unlock.',
+    setupHint:
+      'The lock password is stored only in this browser and merely covers the screen; it is not your account password. Sign in again if you forget it.',
+    setupPassword: 'Set lock password',
+    setupPasswordTooShort: 'The lock password needs at least {min} characters',
+    setupSubmit: 'Set and lock',
+    setupTitle: 'Set a lock password',
+    setupUnsupported:
+      'Secure digests are unavailable here, so a lock password cannot be set. Please sign in again instead.',
     showPassword: 'Show password',
     unlock: 'Unlock',
-    unlockAria: 'Unlock password',
-    verifyError: 'Unable to verify your account password. Try again later.',
+    unlockAria: 'Lock password',
+    verifyError: 'Unable to verify the lock password. Try again later.',
     verifying: 'Verifying...',
   },
   preferences: {
@@ -145,9 +170,11 @@ export default {
       clearDescription:
         'This clears local cache and preferences for this site, then signs you out. This action cannot be undone.',
       clearTitle: 'Clear local cache?',
-      copied: 'Copied',
-      copy: 'Copy configuration',
-      copyFailed: 'Copy failed',
+      copy: 'Copy JSON configuration',
+      copyFailedMessage:
+        'Copy failed. Check browser clipboard permissions and try again.',
+      copySuccessMessage:
+        'JSON copied. Replace the entire contents of src/preferences.json.',
       pin: 'Pin navigation',
       reset: 'Restore defaults',
       unpin: 'Unpin navigation',

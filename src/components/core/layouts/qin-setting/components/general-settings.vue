@@ -14,16 +14,11 @@ import SettingNumber from './setting-number.vue';
 import SettingSection from './setting-section.vue';
 import SettingSwitch from './setting-switch.vue';
 import SettingTransitionPicker from './setting-transition-picker.vue';
+import { timezoneOptions } from '@/utils/common';
 
 defineOptions({ name: 'GeneralSettings' });
 
 const preferences = useSettingStore().preferences;
-const timezoneOptions = [
-  'Asia/Shanghai',
-  'Asia/Tokyo',
-  'Europe/London',
-  'America/New_York',
-] as const;
 </script>
 
 <template>
@@ -59,11 +54,11 @@ const timezoneOptions = [
         </SelectTrigger>
         <SelectContent>
           <SelectItem
-            v-for="timezone in timezoneOptions"
-            :key="timezone"
-            :value="timezone"
+            v-for="option in timezoneOptions"
+            :key="option.value"
+            :value="option.value"
           >
-            {{ timezone }}
+            {{ $t(option.labelKey) }}
           </SelectItem>
         </SelectContent>
       </Select>

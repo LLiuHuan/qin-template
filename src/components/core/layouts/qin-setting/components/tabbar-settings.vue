@@ -2,17 +2,20 @@
 import { computed } from 'vue';
 
 import { useSettingStore } from '@/store/modules/setting';
-import { LayoutOptions } from '@/utils/preference';
 import SettingNumber from './setting-number.vue';
 import SettingSection from './setting-section.vue';
 import SettingSwitch from './setting-switch.vue';
 import SettingToggle from './setting-toggle.vue';
+import { useLayoutCapabilities } from './use-layout-capabilities';
 
 defineOptions({ name: 'TabbarSettings' });
 
 const preferences = useSettingStore().preferences;
-const isFullContent = computed(
-  () => preferences.layout.layout === LayoutOptions.Full,
+const { isFullContent } = useLayoutCapabilities(
+  () => preferences.layout.layout,
+);
+const tabbarAvailable = computed(
+  () => !isFullContent.value && preferences.tabbar.enable,
 );
 </script>
 
@@ -25,7 +28,7 @@ const isFullContent = computed(
     />
     <SettingToggle
       v-model="preferences.tabbar.styleType"
-      :disabled="isFullContent"
+      :disabled="!tabbarAvailable"
       :label="$t('setting.tabStyle')"
       :options="[
         { label: $t('setting.chrome'), value: 'chrome' },

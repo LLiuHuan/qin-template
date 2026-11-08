@@ -5,6 +5,7 @@ import { useRoute, useRouter } from 'vue-router';
 import type { RouteLocationNormalizedLoaded } from 'vue-router';
 import type { FrameworkTab } from '@/store/modules/tabbar';
 import { $t, $te, i18n } from '@/locales';
+import { confirmPageLeave } from '@/composables/use-page-leave-guard';
 import { useTabbarStore } from '@/store/modules/tabbar';
 
 interface UseTabbarNavigationOptions {
@@ -30,21 +31,10 @@ export function useTabbarNavigation(options: UseTabbarNavigationOptions) {
   const currentTab = computed(() =>
     tabs.value.find((tab) => tab.key === activeKey.value),
   );
-  const currentIndex = computed(() =>
-    tabs.value.findIndex((tab) => tab.key === activeKey.value),
-  );
-  const canCloseCurrent = computed(() =>
-    Boolean(currentTab.value?.fixed === false),
-  );
-  const canCloseLeft = computed(() =>
-    tabs.value.some((tab, index) => index < currentIndex.value && !tab.fixed),
-  );
-  const canCloseRight = computed(() =>
-    tabs.value.some((tab, index) => index > currentIndex.value && !tab.fixed),
-  );
-  const canCloseOther = computed(() =>
-    tabs.value.some((tab) => !tab.fixed && tab.key !== activeKey.value),
-  );
+  const canCloseCurrent = computed(() => canCloseTab(currentTab.value));
+  const canCloseLeft = computed(() => canCloseTabsLeftOf(currentTab.value));
+  const canCloseRight = computed(() => canCloseTabsRightOf(currentTab.value));
+  const canCloseOther = computed(() => canCloseOtherTabsOf(currentTab.value));
   const canCloseAll = computed(() => tabs.value.some((tab) => !tab.fixed));
 
   watch(
@@ -103,7 +93,11 @@ export function useTabbarNavigation(options: UseTabbarNavigationOptions) {
           affix: true,
           fixed: true,
           icon: getMetaIcon(record.meta.icon),
+          iframeAllow: getMetaString(record.meta.iframeAllow),
+          iframeSandbox: getMetaString(record.meta.iframeSandbox, true),
+          iframeSrc: getMetaString(record.meta.iframeSrc),
           key: record.path,
+          keepAlive: record.meta.keepAlive !== false,
           title: resolveTitle(record.meta.title, record.name),
         });
       });
@@ -141,7 +135,11 @@ export function useTabbarNavigation(options: UseTabbarNavigationOptions) {
         affix,
         fixed: affix,
         icon: getMetaIcon(currentRoute.meta.icon ?? deepestRecord?.meta.icon),
+        iframeAllow: getMetaString(currentRoute.meta.iframeAllow),
+        iframeSandbox: getMetaString(currentRoute.meta.iframeSandbox, true),
+        iframeSrc: getMetaString(currentRoute.meta.iframeSrc),
         key: currentRoute.fullPath,
+        keepAlive: currentRoute.meta.keepAlive !== false,
         title: resolveTitle(
           currentRoute.meta.title ?? deepestRecord?.meta.title,
           currentRoute.name,
@@ -183,12 +181,19 @@ export function useTabbarNavigation(options: UseTabbarNavigationOptions) {
     return typeof icon === 'string' ? icon : undefined;
   }
 
+  function getMetaString(value: unknown, allowEmpty = false) {
+    return typeof value === 'string' && (allowEmpty || value.trim())
+      ? value
+      : undefined;
+  }
+
   async function selectTab(tab: FrameworkTab) {
     if (tab.key !== activeKey.value) await router.push(tab.key);
   }
 
   async function closeTab(tab: FrameworkTab) {
     if (tab.fixed) return;
+    if (!(await confirmPageLeave([tab.key]))) return;
     const closingIndex = tabs.value.findIndex((item) => item.key === tab.key);
     const wasActive = tab.key === activeKey.value;
     const historyFallback = options.visitHistory()
@@ -204,6 +209,68 @@ export function useTabbarNavigation(options: UseTabbarNavigationOptions) {
     if (nextTab) await router.push(nextTab.key);
   }
 
+  function getTabIndex(tab: FrameworkTab | undefined) {
+    return tab ? tabs.value.findIndex((item) => item.key === tab.key) : -1;
+  }
+
+  function canCloseTab(tab: FrameworkTab | undefined) {
+    return Boolean(tab && !tab.fixed);
+  }
+
+  function canCloseTabsLeftOf(tab: FrameworkTab | undefined) {
+    const index = getTabIndex(tab);
+    return tabs.value.some(
+      (item, itemIndex) => itemIndex < index && !item.fixed,
+    );
+  }
+
+  function canCloseTabsRightOf(tab: FrameworkTab | undefined) {
+    const index = getTabIndex(tab);
+    return tabs.value.some(
+      (item, itemIndex) => itemIndex > index && !item.fixed,
+    );
+  }
+
+  function canCloseOtherTabsOf(tab: FrameworkTab | undefined) {
+    return Boolean(
+      tab && tabs.value.some((item) => !item.fixed && item.key !== tab.key),
+    );
+  }
+
+  async function closeTabsLeftOf(tab: FrameworkTab) {
+    const index = getTabIndex(tab);
+    if (index < 0) return;
+    const keys = tabs.value
+      .slice(0, index)
+      .filter((item) => !item.fixed)
+      .map((item) => item.key);
+    if (!(await confirmPageLeave(keys))) return;
+    tabbarStore.closeLeft(tab.key);
+    await ensureActiveTab();
+  }
+
+  async function closeTabsRightOf(tab: FrameworkTab) {
+    const index = getTabIndex(tab);
+    if (index < 0) return;
+    const keys = tabs.value
+      .slice(index + 1)
+      .filter((item) => !item.fixed)
+      .map((item) => item.key);
+    if (!(await confirmPageLeave(keys))) return;
+    tabbarStore.closeRight(tab.key);
+    await ensureActiveTab();
+  }
+
+  async function closeOtherTabsOf(tab: FrameworkTab) {
+    if (getTabIndex(tab) < 0) return;
+    const keys = tabs.value
+      .filter((item) => !item.fixed && item.key !== tab.key)
+      .map((item) => item.key);
+    if (!(await confirmPageLeave(keys))) return;
+    tabbarStore.closeOther(tab.key);
+    await ensureActiveTab();
+  }
+
   async function ensureActiveTab() {
     if (tabs.value.some((tab) => tab.key === activeKey.value)) return;
     const fallback = tabs.value.at(-1);
@@ -216,21 +283,20 @@ export function useTabbarNavigation(options: UseTabbarNavigationOptions) {
   }
 
   async function closeLeft() {
-    tabbarStore.closeLeft(activeKey.value);
-    await ensureActiveTab();
+    if (currentTab.value) await closeTabsLeftOf(currentTab.value);
   }
 
   async function closeRight() {
-    tabbarStore.closeRight(activeKey.value);
-    await ensureActiveTab();
+    if (currentTab.value) await closeTabsRightOf(currentTab.value);
   }
 
   async function closeOther() {
-    tabbarStore.closeOther(activeKey.value);
-    await ensureActiveTab();
+    if (currentTab.value) await closeOtherTabsOf(currentTab.value);
   }
 
   async function closeAll() {
+    const keys = tabs.value.filter((tab) => !tab.fixed).map((tab) => tab.key);
+    if (!(await confirmPageLeave(keys))) return;
     tabbarStore.closeAll();
     await ensureActiveTab();
   }
@@ -242,12 +308,19 @@ export function useTabbarNavigation(options: UseTabbarNavigationOptions) {
     canCloseLeft,
     canCloseOther,
     canCloseRight,
+    canCloseOtherTabsOf,
+    canCloseTab,
+    canCloseTabsLeftOf,
+    canCloseTabsRightOf,
     closeAll,
     closeCurrent,
     closeLeft,
     closeOther,
     closeRight,
     closeTab,
+    closeOtherTabsOf,
+    closeTabsLeftOf,
+    closeTabsRightOf,
     currentTab,
     selectTab,
     tabbarStore,

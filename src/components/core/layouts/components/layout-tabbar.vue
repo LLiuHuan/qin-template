@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, ref } from 'vue';
+import { Maximize2, Minimize2, Pin, PinOff } from 'lucide';
 
 import type { FrameworkTab } from '@/store/modules/tabbar';
-import { QinIcon } from '@/components/core/base';
+import { QinIcon, QinMorphIcon } from '@/components/core/base';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -13,6 +14,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { useTabbarNavigation } from '../hooks/use-tabbar-navigation';
 import { useTabbarSortable } from '../hooks/use-tabbar-sortable';
+import LayoutTabbarContextMenu from './layout-tabbar-context-menu.vue';
 import LayoutTabbarItem from './layout-tabbar-item.vue';
 
 defineOptions({ name: 'LayoutTabbar' });
@@ -65,13 +67,19 @@ const {
   canCloseCurrent,
   canCloseLeft,
   canCloseOther,
+  canCloseOtherTabsOf,
   canCloseRight,
+  canCloseTabsLeftOf,
+  canCloseTabsRightOf,
   closeAll,
   closeCurrent,
   closeLeft,
   closeOther,
+  closeOtherTabsOf,
   closeRight,
   closeTab,
+  closeTabsLeftOf,
+  closeTabsRightOf,
   currentTab,
   selectTab,
   tabbarStore,
@@ -184,16 +192,32 @@ async function scrollActiveIntoView() {
         :class="{ 'opacity-45': draggingKey === tab.key }"
         class="shrink-0 transition-opacity duration-150 data-[tab-draggable=true]:cursor-grab"
       >
-        <LayoutTabbarItem
+        <LayoutTabbarContextMenu
           :active="tab.key === activeKey"
-          :middle-click-to-close="middleClickToClose"
-          :show-icon="showIcon"
-          :style-type="styleType"
+          :can-close-all="canCloseAll"
+          :can-close-left="canCloseTabsLeftOf(tab)"
+          :can-close-other="canCloseOtherTabsOf(tab)"
+          :can-close-right="canCloseTabsRightOf(tab)"
           :tab="tab"
           @close="closeTab(tab)"
-          @navigate="navigateTab(tab, $event)"
-          @select="selectTab(tab)"
-        />
+          @close-all="closeAll"
+          @close-left="closeTabsLeftOf(tab)"
+          @close-other="closeOtherTabsOf(tab)"
+          @close-right="closeTabsRightOf(tab)"
+          @refresh="refreshCurrent"
+          @toggle-fixed="tabbarStore.toggleFixed(tab.key)"
+        >
+          <LayoutTabbarItem
+            :active="tab.key === activeKey"
+            :middle-click-to-close="props.middleClickToClose"
+            :show-icon="props.showIcon"
+            :style-type="props.styleType"
+            :tab="tab"
+            @close="closeTab(tab)"
+            @navigate="navigateTab(tab, $event)"
+            @select="selectTab(tab)"
+          />
+        </LayoutTabbarContextMenu>
       </div>
     </div>
 
@@ -206,7 +230,6 @@ async function scrollActiveIntoView() {
         :aria-label="$t('tabbar.refreshCurrent')"
         class="text-tabbar-muted-foreground hover:bg-tabbar-accent hover:text-tabbar-foreground dark:hover:bg-tabbar-accent size-7 rounded-md max-sm:hidden"
         size="icon"
-        :title="$t('tabbar.refreshCurrent')"
         variant="ghost"
         @click="refreshCurrent"
       >
@@ -219,13 +242,12 @@ async function scrollActiveIntoView() {
         "
         class="text-tabbar-muted-foreground hover:bg-tabbar-accent hover:text-tabbar-foreground dark:hover:bg-tabbar-accent size-7 rounded-md max-sm:hidden"
         size="icon"
-        :title="maximized ? $t('tabbar.unmaximize') : $t('tabbar.maximize')"
         variant="ghost"
         @click="emit('update:maximized', !maximized)"
       >
-        <QinIcon
+        <QinMorphIcon
           class="size-3.5"
-          :icon="maximized ? 'lucide:minimize-2' : 'lucide:maximize-2'"
+          :icon="maximized ? Minimize2 : Maximize2"
         />
       </Button>
 
@@ -235,7 +257,6 @@ async function scrollActiveIntoView() {
             :aria-label="$t('tabbar.actions')"
             class="text-tabbar-muted-foreground hover:bg-tabbar-accent hover:text-tabbar-foreground dark:hover:bg-tabbar-accent size-7 rounded-md"
             size="icon"
-            :title="$t('tabbar.actions')"
             variant="ghost"
           >
             <QinIcon class="size-4" icon="lucide:chevron-down" />
@@ -246,8 +267,9 @@ async function scrollActiveIntoView() {
             :disabled="!currentTab || currentTab.affix"
             @select="currentTab && tabbarStore.toggleFixed(currentTab.key)"
           >
-            <QinIcon
-              :icon="currentTab?.fixed ? 'lucide:pin-off' : 'lucide:pin'"
+            <QinMorphIcon
+              class="size-4"
+              :icon="currentTab?.fixed ? PinOff : Pin"
             />
             {{
               currentTab?.affix

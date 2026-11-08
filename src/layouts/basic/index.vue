@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { defineAsyncComponent, ref } from 'vue';
-import { useTimeoutFn } from '@vueuse/core';
 
 import LayoutHeaderActions from '@/components/core/layouts/components/layout-header-actions.vue';
 import LayoutCheckUpdates from '@/components/core/layouts/components/layout-check-updates.vue';
 import LayoutLockScreen from '@/components/core/layouts/components/layout-lock-screen.vue';
+import LayoutPageLeaveConfirmation from '@/components/core/layouts/components/layout-page-leave-confirmation.vue';
+import LayoutNetworkStatus from '@/components/core/layouts/components/layout-network-status.vue';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -38,6 +39,7 @@ const {
   handleTimezoneChange,
   headerTheme,
   menus,
+  openProfile,
   preferences,
   requestLock,
   screenLocked,
@@ -45,20 +47,11 @@ const {
   settingStore,
   sidebarSubTheme,
   sidebarTheme,
-  verifyLockPassword,
 } = useBasicLayout();
-const loginSuccessUser = ref(sessionStore.consumeLoginSuccess());
-const { start: startLoginSuccessTimer } = useTimeoutFn(
-  () => {
-    loginSuccessUser.value = undefined;
-  },
-  3500,
-  { immediate: false },
-);
-if (loginSuccessUser.value) startLoginSuccessTimer();
 </script>
 
 <template>
+  <LayoutNetworkStatus />
   <QinLayout
     :breadcrumb-enable="preferences.breadcrumb.enable"
     :breadcrumb-hide-only-one="preferences.breadcrumb.hideOnlyOne"
@@ -133,6 +126,14 @@ if (loginSuccessUser.value) startLoginSuccessTimer();
     <template #header-right>
       <LayoutHeaderActions
         :dark="settingStore.isDark"
+        :enable-lock-shortcut="
+          preferences.shortcutKeys.enable &&
+          preferences.shortcutKeys.globalLockScreen
+        "
+        :enable-logout-shortcut="
+          preferences.shortcutKeys.enable &&
+          preferences.shortcutKeys.globalLogout
+        "
         :locale="preferences.app.locale"
         :menus="menus"
         :enable-search-shortcut="
@@ -159,6 +160,7 @@ if (loginSuccessUser.value) startLoginSuccessTimer();
         @locale-change="handleLocaleChange"
         @lock="requestLock"
         @logout="handleLogout"
+        @profile="openProfile"
         @menu-select="handleMenuSelect"
         @preferences="preferencesOpen = true"
         @refresh="handleRefresh"
@@ -167,6 +169,7 @@ if (loginSuccessUser.value) startLoginSuccessTimer();
       />
     </template>
     <template #extra>
+      <LayoutPageLeaveConfirmation />
       <AlertDialog :open="accessStore.loginExpired">
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -197,32 +200,13 @@ if (loginSuccessUser.value) startLoginSuccessTimer();
       />
       <LayoutLockScreen
         ref="lockScreenRef"
-        :can-verify-password="Boolean(sessionStore.loginAccount)"
         :user-account="sessionStore.loginAccount"
         :user-avatar="sessionStore.user?.avatar"
         :user-id="sessionStore.user?.id"
         :user-name="sessionStore.displayName"
-        :verify-password="verifyLockPassword"
         @logout="handleLogout"
         @update:locked="screenLocked = $event"
       />
     </template>
   </QinLayout>
-  <Transition
-    enter-active-class="transition duration-200 ease-out"
-    enter-from-class="translate-y-2 opacity-0"
-    leave-active-class="transition duration-150 ease-in"
-    leave-to-class="translate-y-2 opacity-0"
-  >
-    <div
-      v-if="loginSuccessUser"
-      class="border-border bg-popover text-popover-foreground fixed top-4 right-4 z-[300] w-[min(22rem,calc(100vw-2rem))] rounded-xl border p-4 shadow-lg"
-      role="status"
-    >
-      <p class="text-sm font-semibold">{{ $t('user.loginSuccessTitle') }}</p>
-      <p class="text-muted-foreground mt-1 text-sm">
-        {{ $t('user.loginSuccessDescription', { name: loginSuccessUser }) }}
-      </p>
-    </div>
-  </Transition>
 </template>

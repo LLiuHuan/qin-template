@@ -4,6 +4,7 @@ import {
   dashboardExampleChildren,
   dashboardRoute,
   exampleRoutes,
+  operationRoutes,
 } from '../modules';
 
 /**
@@ -27,4 +28,6 @@ const dashboardChildren = [
 export const asyncRoutes: RouteRecordRaw[] = [
   { ...dashboardRoute, children: dashboardChildren },
   ...(enableExampleRoutes ? exampleRoutes : []),
+  // 真实业务页面始终注册；示例路由才受环境开关控制。
+  ...operationRoutes,
 ];

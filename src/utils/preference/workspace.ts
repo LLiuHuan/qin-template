@@ -38,7 +38,7 @@ const WidgetDefaults = {
   /** 是否显示锁屏入口。 */
   lockScreen: true,
   /** 是否显示通知入口。 */
-  notification: true,
+  notification: false,
   /** 是否显示页面刷新按钮。 */
   refresh: true,
   /** 是否显示侧栏折叠按钮。 */

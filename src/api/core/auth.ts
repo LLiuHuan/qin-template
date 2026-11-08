@@ -12,6 +12,19 @@ interface LoginCredentials {
   password: string;
   /** 仅决定前端把 token 写入 localStorage 还是 sessionStorage。 */
   remember: boolean;
+  /** 服务端启用验证码时必填，值与取图接口返回的挑战一一对应。 */
+  captcha?: LoginCaptchaChallenge;
+}
+
+interface LoginCaptchaChallenge {
+  cid: string;
+  code: string;
+}
+
+interface LoginCaptchaResult {
+  base64?: string;
+  cid?: string;
+  enabled: boolean;
 }
 
 interface RegisterCredentials {
@@ -69,6 +82,10 @@ function readToken(value: unknown, depth = 0): string | undefined {
   return readToken(record.data, depth + 1);
 }
 
+function readText(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim() ? value.trim() : undefined;
+}
+
 /** 将 Axios 传输错误转换为认证页面可国际化的稳定错误码。 */
 async function runAuthRequest<T>(request: () => Promise<T>): Promise<T> {
   try {
@@ -95,9 +112,38 @@ const AuthAPI = {
       requestClient.post<unknown>(`${AUTH_BASE_URL}/login`, {
         password: credentials.password,
         username: credentials.account,
+        ...(credentials.captcha
+          ? {
+              cid: credentials.captcha.cid,
+              code: credentials.captcha.code,
+            }
+          : {}),
       }),
     );
     return parseLoginResult(result);
+  },
+
+  /**
+   * 验证码开关由服务端决定；关闭时不返回挑战，登录页据此隐藏输入项。
+   * 挑战为一次性凭据，校验失败后必须重新获取。
+   * The server decides the captcha switch; a disabled switch returns no challenge and the login page hides the input.
+   * A challenge is single-use, so a failed sign-in must fetch a new one.
+   */
+  async getCaptchaApi(): Promise<LoginCaptchaResult> {
+    const result = await runAuthRequest(() =>
+      requestClient.get<unknown>(`${AUTH_BASE_URL}/captcha`),
+    );
+    if (typeof result !== 'object' || result === null) {
+      throw new AuthRequestError('invalidResponse');
+    }
+    const record = result as Record<string, unknown>;
+    const enabled = record.enabled === true;
+    const cid = readText(record.cid);
+    const base64 = readText(record.base64);
+    if (enabled && (!cid || !base64)) {
+      throw new AuthRequestError('invalidResponse');
+    }
+    return { base64, cid, enabled };
   },
 
   /**
@@ -115,9 +161,15 @@ const AuthAPI = {
     return token;
   },
 
-  /** 退出接口可能返回空响应，因此不经过业务 data 解包。 */
-  async logoutApi(): Promise<void> {
+  /**
+   * 退出接口可能返回空响应，因此不经过业务 data 解包。
+   * 调用方在清理本地会话前捕获的 token 需要显式传入，否则服务端会话无法撤销。
+   * The logout endpoint may return an empty response and is therefore not unwrapped.
+   * The token captured before local session cleanup must be passed explicitly, otherwise the server-side session cannot be revoked.
+   */
+  async logoutApi(token?: string): Promise<void> {
     await baseRequestClient.post(`${AUTH_BASE_URL}/logout`, undefined, {
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
       withCredentials: true,
     });
   },
@@ -144,4 +196,10 @@ const { registerAccount, requestPasswordReset } = AuthAPI;
 
 export default AuthAPI;
 export { registerAccount, requestPasswordReset };
-export type { LoginCredentials, LoginResult, RegisterCredentials };
+export type {
+  LoginCaptchaChallenge,
+  LoginCaptchaResult,
+  LoginCredentials,
+  LoginResult,
+  RegisterCredentials,
+};

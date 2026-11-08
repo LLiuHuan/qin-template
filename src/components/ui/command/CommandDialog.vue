@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import type { DialogRootEmits, DialogRootProps } from 'reka-ui';
+import type { HTMLAttributes } from 'vue';
+import { reactiveOmit } from '@vueuse/core';
 import { useForwardPropsEmits } from 'reka-ui';
 import {
   Dialog,
@@ -15,24 +17,38 @@ const props = withDefaults(
     DialogRootProps & {
       title?: string;
       description?: string;
+      contentClass?: HTMLAttributes['class'];
+      showCloseButton?: boolean;
     }
   >(),
   {
     title: 'Command Palette',
     description: 'Search for a command to run...',
+    showCloseButton: false,
   },
 );
 const emits = defineEmits<DialogRootEmits>();
 
-const forwarded = useForwardPropsEmits(props, emits);
+const delegatedProps = reactiveOmit(
+  props,
+  'contentClass',
+  'description',
+  'showCloseButton',
+  'title',
+);
+const forwarded = useForwardPropsEmits(delegatedProps, emits);
 </script>
 
 <template>
   <Dialog v-slot="slotProps" v-bind="forwarded">
-    <DialogContent class="overflow-hidden p-0">
+    <DialogContent
+      :class="props.contentClass"
+      class="overflow-hidden p-0"
+      :show-close-button="props.showCloseButton"
+    >
       <DialogHeader class="sr-only">
-        <DialogTitle>{{ title }}</DialogTitle>
-        <DialogDescription>{{ description }}</DialogDescription>
+        <DialogTitle>{{ props.title }}</DialogTitle>
+        <DialogDescription>{{ props.description }}</DialogDescription>
       </DialogHeader>
       <Command>
         <slot v-bind="slotProps" />

@@ -7,6 +7,7 @@ import {
 } from 'vue-router';
 import { configureNProgress, isAuthPath } from '@/utils/router';
 import { registerLoginRedirectHandler } from './core/auth-navigation';
+import { installChunkLoadRecovery } from './core/chunk-recovery';
 import { scrollBehavior } from './core/scroll-behavior';
 import { setupRouterGuards } from './guards';
 import { staticRoutes } from './routes/static';
@@ -33,6 +34,8 @@ registerLoginRedirectHandler(async () => {
 /** 安装导航基础设施后再挂载 Router，确保首次导航也经过完整守卫链。 */
 export function initRouter(app: App<Element>): void {
   configureNProgress();
+  // 构建产物更新后旧分块会 404，这里让页面自愈一次，而不是提示用户清理缓存。
+  installChunkLoadRecovery(router);
   setupRouterGuards(router);
   app.use(router);
 }

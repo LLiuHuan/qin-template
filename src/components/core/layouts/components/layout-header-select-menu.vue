@@ -9,6 +9,12 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
 
 defineOptions({ name: 'LayoutHeaderSelectMenu' });
 
@@ -27,34 +33,40 @@ const emit = defineEmits<{ 'update:modelValue': [value: string] }>();
 </script>
 
 <template>
-  <DropdownMenu>
-    <DropdownMenuTrigger as-child>
-      <Button
-        :aria-label="label"
-        class="text-header-muted-foreground hover:bg-header-accent hover:text-header-foreground dark:hover:bg-header-accent rounded-lg"
-        size="icon"
-        :title="label"
-        variant="ghost"
-      >
-        <QinIcon class="size-[18px]" :icon="icon" />
-      </Button>
-    </DropdownMenuTrigger>
-    <DropdownMenuContent align="end" class="min-w-44">
-      <DropdownMenuLabel>{{ label }}</DropdownMenuLabel>
-      <DropdownMenuSeparator />
-      <DropdownMenuItem
-        v-for="option in options"
-        :key="option.value"
-        class="justify-between"
-        @select="emit('update:modelValue', option.value)"
-      >
-        <span>{{ option.label }}</span>
-        <QinIcon
-          v-if="option.value === modelValue"
-          class="text-primary size-4"
-          icon="lucide:check"
-        />
-      </DropdownMenuItem>
-    </DropdownMenuContent>
-  </DropdownMenu>
+  <TooltipProvider :delay-duration="300">
+    <Tooltip>
+      <DropdownMenu>
+        <TooltipTrigger as-child>
+          <DropdownMenuTrigger as-child>
+            <Button
+              :aria-label="label"
+              class="text-header-muted-foreground hover:bg-header-accent hover:text-header-foreground dark:hover:bg-header-accent rounded-lg"
+              size="icon"
+              variant="ghost"
+            >
+              <QinIcon class="size-4.5" :icon="icon" />
+            </Button>
+          </DropdownMenuTrigger>
+        </TooltipTrigger>
+        <DropdownMenuContent align="end" class="min-w-44">
+          <DropdownMenuLabel>{{ label }}</DropdownMenuLabel>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            v-for="option in options"
+            :key="option.value"
+            class="justify-between"
+            @select="emit('update:modelValue', option.value)"
+          >
+            <span>{{ option.label }}</span>
+            <QinIcon
+              v-if="option.value === modelValue"
+              class="text-primary size-4"
+              icon="lucide:check"
+            />
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <TooltipContent side="bottom">{{ label }}</TooltipContent>
+    </Tooltip>
+  </TooltipProvider>
 </template>

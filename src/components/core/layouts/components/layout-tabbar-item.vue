@@ -83,7 +83,6 @@ function handleKeydown(event: KeyboardEvent) {
     :class="itemClass"
     role="tab"
     :tabindex="active ? 0 : -1"
-    :title="tab.title"
     @auxclick="handleAuxClick"
     @click="emit('select')"
     @keydown="handleKeydown"

@@ -6,3 +6,4 @@
  */
 export { dashboardRoute } from './dashboard';
 export { dashboardExampleChildren, exampleRoutes } from './examples';
+export { operationRoutes } from './operation';

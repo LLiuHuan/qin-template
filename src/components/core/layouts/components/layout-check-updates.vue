@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { useEventListener, useIntervalFn } from '@vueuse/core';
 
 import { QinIcon } from '@/components/core/base';
+import { confirmPageLeave } from '@/composables/use-page-leave-guard';
+import { normalizePollingInterval } from '@/utils/common';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -23,43 +25,63 @@ const props = withDefaults(
     url?: string;
   }>(),
   {
-    interval: 1,
-    url: import.meta.env.BASE_URL || '/',
+    interval: 5,
+    url: `${import.meta.env.BASE_URL}_app.version.json`,
   },
 );
 
 const open = ref(false);
-let lastVersionTag = '';
-let currentVersionTag = '';
 let checking = false;
+let availableBuildId = '';
+let dismissedBuildId = '';
+const pollingInterval = computed(() =>
+  normalizePollingInterval(props.interval),
+);
 const { pause: stopPolling, resume: startPolling } = useIntervalFn(
   () => void checkForUpdates(),
-  () => props.interval * 60_000,
+  () => pollingInterval.value ?? 60_000,
   { immediate: false },
 );
 
 /** 本地开发环境不检查部署版本，避免 Vite 的响应头变化产生误提示。 */
 function isLocalDevelopment() {
-  return ['127.0.0.1', 'localhost'].includes(globalThis.location.hostname);
+  return ['127.0.0.1', '::1', 'localhost'].includes(
+    globalThis.location.hostname,
+  );
 }
 
-async function getVersionTag() {
-  if (isLocalDevelopment()) return '';
+interface DeploymentMetadata {
+  buildId: string;
+  version: string;
+}
+
+function isDeploymentMetadata(value: unknown): value is DeploymentMetadata {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    typeof (value as DeploymentMetadata).buildId === 'string' &&
+    Boolean((value as DeploymentMetadata).buildId.trim()) &&
+    typeof (value as DeploymentMetadata).version === 'string' &&
+    Boolean((value as DeploymentMetadata).version.trim())
+  );
+}
+
+async function getDeploymentMetadata() {
+  if (isLocalDevelopment()) return undefined;
 
   try {
-    const response = await fetch(props.url, {
+    const url = new URL(props.url, document.baseURI);
+    url.searchParams.set('_t', String(Date.now()));
+    const response = await fetch(url, {
       cache: 'no-store',
-      method: 'HEAD',
+      headers: { Accept: 'application/json' },
     });
-    if (!response.ok) return '';
-    return (
-      response.headers.get('etag') ??
-      response.headers.get('last-modified') ??
-      ''
-    );
+    if (!response.ok) return undefined;
+    const value: unknown = await response.json();
+    return isDeploymentMetadata(value) ? value : undefined;
   } catch {
     // 更新检查不应影响应用正常使用，网络错误留待下一轮轮询重试。
-    return '';
+    return undefined;
   }
 }
 
@@ -67,16 +89,13 @@ async function checkForUpdates() {
   if (checking || open.value) return;
   checking = true;
   try {
-    const versionTag = await getVersionTag();
-    if (!versionTag) return;
-
-    // 首次请求只建立基线，不把正常打开应用误判为更新。
-    if (!lastVersionTag) {
-      lastVersionTag = versionTag;
-      return;
-    }
-    if (lastVersionTag !== versionTag) {
-      currentVersionTag = versionTag;
+    const metadata = await getDeploymentMetadata();
+    if (
+      metadata &&
+      metadata.buildId !== __APP_BUILD_ID__ &&
+      metadata.buildId !== dismissedBuildId
+    ) {
+      availableBuildId = metadata.buildId;
       open.value = true;
       stop();
     }
@@ -90,7 +109,7 @@ function start() {
   if (
     document.hidden ||
     open.value ||
-    props.interval <= 0 ||
+    pollingInterval.value === undefined ||
     isLocalDevelopment()
   ) {
     return;
@@ -103,12 +122,13 @@ function stop() {
 }
 
 function handleLater() {
-  lastVersionTag = currentVersionTag;
+  dismissedBuildId = availableBuildId;
   open.value = false;
   start();
 }
 
-function handleRefresh() {
+async function handleRefresh() {
+  if (!(await confirmPageLeave())) return;
   globalThis.location.reload();
 }
 
@@ -133,7 +153,8 @@ watch(
 watch(
   () => props.url,
   () => {
-    lastVersionTag = '';
+    availableBuildId = '';
+    dismissedBuildId = '';
     void checkForUpdates().finally(start);
   },
 );
@@ -145,7 +166,7 @@ useEventListener(document, 'visibilitychange', handleVisibilityChange);
   <Dialog :open="open">
     <DialogContent
       :show-close-button="false"
-      class="sm:max-w-[420px]"
+      class="sm:max-w-105"
       @escape-key-down.prevent
       @pointer-down-outside.prevent
     >

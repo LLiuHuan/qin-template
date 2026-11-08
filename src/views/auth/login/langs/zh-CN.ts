@@ -5,6 +5,9 @@ export default {
     login: '登录',
   },
   auth: {
+    captchaRetry: '刷新验证码',
+    captchaUnavailable: '验证码加载失败，请刷新后重试',
+    captchaRequired: '请输入验证码',
     description: '请输入你的账号信息登录。',
     forgotPassword: '忘记密码？',
     loggingIn: '登录中…',

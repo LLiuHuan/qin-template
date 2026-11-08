@@ -11,4 +11,5 @@ export * from './sidebar';
 export * from './theme';
 export * from './header';
 export * from './transition';
+export * from './validation';
 export * from './workspace';

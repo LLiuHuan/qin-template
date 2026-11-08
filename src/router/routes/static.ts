@@ -17,8 +17,20 @@ export const staticRoutes: RouteRecordRaw[] = [
       hideInBreadcrumb: true,
       isHide: true,
     },
-    // 业务路由由权限守卫按当前账号的角色动态注册。
-    children: [],
+    children: [
+      {
+        // 个人中心属于每个登录账号，因此静态注册；它不出现在侧边菜单里，
+        // 只通过用户菜单进入，避免被权限过滤误伤。
+        path: 'account/profile',
+        name: 'AccountProfile',
+        component: () => import('@/views/account/profile/index.vue'),
+        meta: {
+          title: 'route.accountProfile',
+          icon: 'lucide:user-round',
+          isHide: true,
+        },
+      },
+    ],
   },
   {
     path: '/auth',

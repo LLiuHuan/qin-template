@@ -1,0 +1,19 @@
+{
+  "breadcrumb": {
+    "hideOnlyOne": true,
+    "showHome": true,
+    "styleType": "background"
+  },
+  "shortcutKeys": {
+    "globalEscape": true
+  },
+  "sidebar": {
+    "collapsedShowTitle": true
+  },
+  "tabbar": {
+    "styleType": "card"
+  },
+  "widget": {
+    "notification": true
+  }
+}

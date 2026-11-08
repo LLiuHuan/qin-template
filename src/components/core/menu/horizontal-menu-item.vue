@@ -56,7 +56,7 @@ const isActive = computed(
         :class="
           isActive
             ? 'qin-horizontal-menu-active bg-primary/10 text-primary'
-            : 'text-header-muted-foreground hover:bg-header-accent hover:text-header-foreground focus:bg-header-accent focus:text-header-foreground data-[state=open]:bg-header-accent data-[state=open]:text-header-foreground bg-transparent'
+            : 'text-header-muted-foreground hover:bg-header-accent hover:text-primary focus:bg-header-accent focus:text-primary data-[state=open]:bg-header-accent data-[state=open]:text-primary bg-transparent'
         "
         class="qin-horizontal-menu-item gap-2 px-3"
       >
@@ -94,7 +94,7 @@ const isActive = computed(
         :class="
           isActive
             ? 'qin-horizontal-menu-active bg-primary/10 text-primary'
-            : 'text-header-muted-foreground hover:bg-header-accent hover:text-header-foreground'
+            : 'text-header-muted-foreground hover:bg-header-accent hover:text-primary'
         "
         class="qin-horizontal-menu-item h-9 cursor-pointer gap-2 rounded-md px-3 py-0 text-sm font-medium whitespace-nowrap transition-[color,background-color,transform] duration-200 ease-out active:scale-[0.98]"
         style="display: flex; flex-direction: row; align-items: center"

@@ -1,5 +1,7 @@
 import type { RouteRecordRaw, Router } from 'vue-router';
 
+import { hasUnsafeRoutePathSegments } from '@/utils/router/path-validation';
+
 /** 当前会话已注册路由的卸载函数，不放入 Store，避免持久化不可序列化数据。 */
 const routeRemovers = new Set<() => void>();
 let registeredRoutes: RouteRecordRaw[] = [];
@@ -77,6 +79,8 @@ function validateAccessRoutes(
       route.path.trim() !== route.path ||
       route.path.startsWith('//') ||
       route.path.includes('\\') ||
+      /\/{2,}/u.test(route.path) ||
+      hasUnsafeRoutePathSegments(route.path) ||
       route.path.includes(':pathMatch') ||
       /^[a-z][a-z\d+.-]*:/iu.test(route.path)
     ) {
@@ -94,6 +98,8 @@ function validateAccessRoutes(
       typeof route.redirect === 'string' &&
       (route.redirect.trim() !== route.redirect ||
         route.redirect.startsWith('//') ||
+        route.redirect.includes('\\') ||
+        hasUnsafeRoutePathSegments(route.redirect) ||
         /^[a-z][a-z\d+.-]*:/iu.test(route.redirect))
     ) {
       throw new Error(`Invalid access route redirect: ${route.redirect}`);
@@ -101,7 +107,11 @@ function validateAccessRoutes(
 
     const hasChildren = Boolean(route.children?.length);
     const hasRenderTarget = Boolean(
-      route.component || route.components || route.redirect || route.meta?.href,
+      route.component ||
+      route.components ||
+      route.redirect ||
+      route.meta?.href ||
+      route.meta?.iframeSrc,
     );
     if (!hasChildren && !hasRenderTarget) {
       throw new Error(`Access route has no render target: ${normalizedPath}`);

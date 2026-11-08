@@ -15,6 +15,12 @@ declare module 'vue-router' {
     href?: string;
     /** 外部链接是否在新窗口打开。 */
     openInNewWindow?: boolean;
+    /** 在框架内容区内嵌展示的 HTTP(S) 地址或站内绝对路径。 */
+    iframeSrc?: string;
+    /** iframe Permissions Policy，例如 clipboard-read; clipboard-write。 */
+    iframeAllow?: string;
+    /** iframe sandbox；省略时使用框架的安全默认值。 */
+    iframeSandbox?: string;
     /** 是否从菜单隐藏。 */
     isHide?: boolean;
     /** 是否从标签栏隐藏。 */

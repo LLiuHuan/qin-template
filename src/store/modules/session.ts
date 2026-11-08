@@ -6,7 +6,7 @@ import type { UserInfo } from '@/api/core/user';
 import AuthAPI, { AuthRequestError } from '@/api/core/auth';
 import UserAPI from '@/api/core/user';
 import { $t } from '@/locales';
-import { localStg, storageLocalKeys } from '@/utils/storage';
+import { publishSessionSyncEvent } from '@/utils/cross-tab-sync';
 import { useAccessStore } from './access';
 
 export type SessionUser = UserInfo;
@@ -27,7 +27,6 @@ export const useSessionStore = defineStore(
     const user = ref<SessionUser>();
     const loginAccount = ref('');
     const loginLoading = ref(false);
-    const loginSuccessUser = ref<string>();
     let logoutPromise: Promise<void> | undefined;
     let sessionInitialization:
       | { promise: Promise<SessionUser>; version: number }
@@ -77,11 +76,11 @@ export const useSessionStore = defineStore(
       loginAccount.value = '';
       clearUser();
       sessionContextReady = false;
-      loginSuccessUser.value = undefined;
     }
 
-    function clearSession(): void {
+    function clearSession(options: { broadcast?: boolean } = {}): void {
       resetSessionState(true);
+      if (options.broadcast !== false) publishSessionSyncEvent('expired');
     }
 
     /** 拉取当前用户和权限码；Promise 去重避免多个导航守卫发起重复请求。 */
@@ -131,7 +130,7 @@ export const useSessionStore = defineStore(
         loginAccount.value = credentials.account;
         const userInfo = await initializeSession();
         if (attempt !== loginAttempt) throw new StaleSessionError();
-        loginSuccessUser.value = userInfo.name;
+        publishSessionSyncEvent('login');
         return userInfo;
       } catch (error) {
         // 较早的登录请求失败时，不能清除较新请求已经建立的会话。
@@ -148,20 +147,17 @@ export const useSessionStore = defineStore(
       }
     }
 
-    /** 登录成功提示只消费一次，避免刷新页面后重复展示。 */
-    function consumeLoginSuccess(): string | undefined {
-      const name = loginSuccessUser.value;
-      loginSuccessUser.value = undefined;
-      return name;
-    }
-
     /** 服务端退出失败也必须清理本地身份；Promise 去重可防止重复点击并发请求。 */
     function logout(): Promise<void> {
       logoutPromise ??= (async () => {
+        // 服务端撤销只认 Bearer，因此必须在清理本地会话前捕获 token。
+        // The server revokes only through the Bearer header, so the token must be captured before local session cleanup.
+        const token = accessStore.accessToken ?? undefined;
         // 先使本地会话失效，避免退出接口响应期间继续发出带身份的业务请求。
-        clearSession();
+        resetSessionState(true);
+        publishSessionSyncEvent('logout');
         try {
-          await AuthAPI.logoutApi();
+          await AuthAPI.logoutApi(token);
         } catch {
           // 退出接口不可用不应恢复已经清理的本地身份。
         }
@@ -171,29 +167,20 @@ export const useSessionStore = defineStore(
       return logoutPromise;
     }
 
-    /** 使用当前账号密码重新认证，并沿用原来的 token 存储策略。 */
-    async function verifyCurrentPassword(password: string): Promise<boolean> {
-      const account = loginAccount.value.trim();
-      if (!account || !password) return false;
-
-      try {
-        const result = await AuthAPI.loginApi({
-          account,
-          password,
-          remember: Boolean(localStg.get(storageLocalKeys.token)),
-        });
-        setAccessToken(result.accessToken);
-        return true;
-      } catch {
-        return false;
-      }
+    /**
+     * 重新拉取当前用户摘要。
+     *
+     * 本人资料或昵称变更后必须刷新，否则头部展示与本地持久化的会话摘要会一直是旧值。
+     */
+    function refreshSession(): Promise<SessionUser> {
+      sessionContextReady = false;
+      return initializeSession();
     }
 
     return {
       accessToken,
       clearSession,
       clearUser,
-      consumeLoginSuccess,
       displayName,
       isAuthenticated,
       initializeSession,
@@ -201,11 +188,11 @@ export const useSessionStore = defineStore(
       loginAccount,
       loginLoading,
       logout,
+      refreshSession,
       restoreSession,
       setAccessToken,
       setUser,
       user,
-      verifyCurrentPassword,
     };
   },
   // token 使用独立的 local/session 策略，这里只持久化可展示的用户摘要。

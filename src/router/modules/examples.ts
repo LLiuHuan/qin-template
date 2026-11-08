@@ -39,7 +39,11 @@ export const exampleRoutes: RouteRecordRaw[] = [
       title: 'route.system',
       icon: 'lucide:settings',
       order: 2,
-      roles: ['super', 'admin'],
+      // 角色码必须与后端种子一致（`super-admin`），否则 frontend 权限模式下
+      // 整个系统管理目录都会被角色过滤掉，看起来就是「菜单不见了」。
+      // Role codes must match the backend seed (`super-admin`); otherwise the whole
+      // system directory is filtered out in frontend access mode and the menus disappear.
+      roles: ['super-admin'],
     },
     children: [
       {
@@ -57,8 +61,32 @@ export const exampleRoutes: RouteRecordRaw[] = [
           icon: 'lucide:user-round-cog',
           badge: 6,
           order: 2,
-          roles: ['super'],
+          roles: ['super-admin'],
         },
+      },
+      {
+        // 菜单管理已接入真实后端接口；其余系统页面仍为占位页，等待后续轮次补齐。
+        // Menu management is backed by the real API; the remaining system pages are still placeholders pending later rounds.
+        path: 'menu',
+        name: 'SystemMenu',
+        component: () => import('@/views/system/menu/index.vue'),
+        meta: { title: 'route.menu', icon: 'lucide:list-tree', order: 3 },
+      },
+      {
+        path: 'permission-group',
+        name: 'SystemPermissionGroup',
+        component: () => import('@/views/system/permission-group/index.vue'),
+        meta: {
+          title: 'route.permissionGroup',
+          icon: 'lucide:layers',
+          order: 4,
+        },
+      },
+      {
+        path: 'permission',
+        name: 'SystemPermission',
+        component: () => import('@/views/system/permission/index.vue'),
+        meta: { title: 'route.permission', icon: 'lucide:key-round', order: 5 },
       },
       {
         path: 'organization',
@@ -72,14 +100,16 @@ export const exampleRoutes: RouteRecordRaw[] = [
         children: [
           {
             path: 'department',
-            name: 'SystemDepartment',
+            // 名称必须与后端菜单里的 `SystemDepartment` 区分开：混合模式下后端会在
+            // 「系统管理」直属子级提供同名路由，两处同名会让路由注册直接抛错、整站进 500。
+            name: 'SystemOrganizationDepartment',
             component: () =>
               import('@/views/system/organization/department/index.vue'),
             meta: { title: 'route.organizationDepartment', order: 1 },
           },
           {
             path: 'position',
-            name: 'SystemPosition',
+            name: 'SystemOrganizationPosition',
             component: () =>
               import('@/views/system/organization/position/index.vue'),
             meta: { title: 'route.organizationPosition', order: 2 },
@@ -129,6 +159,17 @@ export const exampleRoutes: RouteRecordRaw[] = [
     ],
   },
   {
+    path: '/resources/iframe',
+    name: 'IframeExample',
+    component: () => import('@/views/shared/iframe/index.vue'),
+    meta: {
+      title: 'route.iframeExample',
+      icon: 'lucide:panels-top-left',
+      iframeSrc: 'https://example.com',
+      order: 4,
+    },
+  },
+  {
     path: '/resources/vben',
     name: 'VbenResource',
     component: () => import('@/views/dashboard/index.vue'),
@@ -136,7 +177,7 @@ export const exampleRoutes: RouteRecordRaw[] = [
       title: 'route.vbenResource',
       href: 'https://doc.vben.pro',
       openInNewWindow: true,
-      order: 4,
+      order: 5,
     },
   },
 ];

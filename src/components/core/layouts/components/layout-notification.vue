@@ -70,7 +70,7 @@ const unreadCount = computed(
       </div>
 
       <div
-        v-if="!notifications.length"
+        v-if="!props.notifications.length"
         class="text-muted-foreground flex h-40 flex-col items-center justify-center gap-2 text-xs"
       >
         <span

@@ -60,6 +60,16 @@ export const useAccessStore = defineStore('accessStore', {
         localStg.get(storageLocalKeys.token) ||
         null;
     },
+    /**
+     * 放弃上一次失败或不完整的权限初始化结果，让守卫重新请求会话上下文。
+     * token 保持不变，因此不需要用户重新登录或清理浏览器缓存。
+     */
+    resetAccessCheck(): void {
+      clearAccessRoutes();
+      this.accessCodes = [];
+      this.accessRoutes = [];
+      this.isAccessChecked = false;
+    },
     setAccessCodes(codes: string[]): void {
       this.accessCodes = [...codes];
     },

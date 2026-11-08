@@ -43,6 +43,7 @@ export function useTabbarSortable(options: UseTabbarSortableOptions) {
       chosenClass: 'tab-sortable-chosen',
       delay: 180,
       delayOnTouchOnly: true,
+      direction: 'horizontal',
       disabled: !options.draggable(),
       dragClass: 'tab-sortable-drag',
       draggable: '[data-tab-draggable="true"]',
@@ -60,7 +61,10 @@ export function useTabbarSortable(options: UseTabbarSortableOptions) {
         draggingKey.value = '';
       },
       onMove(event) {
-        return event.related.getAttribute('data-tab-draggable') === 'true';
+        const relatedTab = event.related.closest<HTMLElement>(
+          '[data-tab-draggable]',
+        );
+        return relatedTab?.dataset.tabDraggable === 'true';
       },
       onStart(event) {
         draggingKey.value = event.item.dataset.tabKey ?? '';

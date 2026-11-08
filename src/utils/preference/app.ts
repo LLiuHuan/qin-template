@@ -4,8 +4,14 @@
  * 与布局、顶栏、侧栏等视觉配置分开维护，避免单个配置对象持续膨胀。
  */
 const AppDefaults = {
-  /** 菜单权限来源：前端路由、后端菜单接口，或二者合并。 */
-  accessMode: 'frontend' as 'backend' | 'frontend' | 'mixed',
+  /**
+   * 菜单权限来源：前端路由、后端菜单接口，或二者合并。
+   *
+   * 使用 mixed：后端 /menu/all 决定系统管理的菜单、标题、图标与顺序，
+   * 本地路由只补齐组件实现并保留模板自带的仪表盘等页面。
+   * 纯 backend 会移除本地仪表盘路由，导致默认首页 /dashboard/overview 不存在。
+   */
+  accessMode: 'mixed' as 'backend' | 'frontend' | 'mixed',
   /** 登录、注册等认证页面的表单面板位置。 */
   authPageLayout: 'panel-right' as
     | 'panel-center'
@@ -14,7 +20,7 @@ const AppDefaults = {
   /** 是否显示版本更新检查。 */
   enableCheckUpdates: true,
   /** 版本更新轮询间隔，单位为分钟。 */
-  checkUpdatesInterval: 1,
+  checkUpdatesInterval: 5,
   /** 是否允许复制偏好配置。 */
   enableCopyPreferences: true,
   /** 401 后是否尝试使用 HttpOnly Cookie 中的 refresh token 自动续期。 */

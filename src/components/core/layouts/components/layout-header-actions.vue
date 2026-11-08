@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { useFullscreen } from '@vueuse/core';
+import { Minimize, Moon, ScanLine, Sun } from 'lucide';
 
 import type { FrameworkMenu } from '../menu';
 import type { FrameworkNotification } from './layout-notification';
-import { QinIcon } from '@/components/core/base';
+import { QinIcon, QinMorphIcon } from '@/components/core/base';
 import { Button } from '@/components/ui/button';
 import { Kbd, KbdGroup } from '@/components/ui/kbd';
 import { $t } from '@/locales';
 import { isSupportedLocale, localeOptions } from '@/locales/constants';
+import { getShortcutModifierLabels, timezoneOptions } from '@/utils/common';
 import LayoutGlobalSearch from './layout-global-search.vue';
 import LayoutHeaderActionButton from './layout-header-action-button.vue';
 import LayoutNotification from './layout-notification.vue';
@@ -17,10 +19,12 @@ import LayoutUserMenu from './layout-user-menu.vue';
 
 defineOptions({ name: 'LayoutHeaderActions' });
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     menus?: FrameworkMenu[];
     dark?: boolean;
+    enableLockShortcut?: boolean;
+    enableLogoutShortcut?: boolean;
     enableSearchShortcut?: boolean;
     locale?: App.I18n.LangType;
     notifications?: FrameworkNotification[];
@@ -43,6 +47,8 @@ withDefaults(
   {
     menus: () => [],
     dark: false,
+    enableLockShortcut: true,
+    enableLogoutShortcut: true,
     enableSearchShortcut: true,
     locale: 'zh-CN',
     notifications: () => [],
@@ -72,6 +78,7 @@ const emit = defineEmits<{
   notificationSelect: [notification: FrameworkNotification];
   notificationsRead: [];
   preferences: [];
+  profile: [];
   refresh: [];
   themeToggle: [event: MouseEvent];
   timezoneChange: [timezone: string];
@@ -79,12 +86,13 @@ const emit = defineEmits<{
 
 const searchOpen = ref(false);
 const { isFullscreen, toggle: toggleFullscreen } = useFullscreen();
-const timezoneOptions = computed(() => [
-  { label: $t('timezone.shanghai'), value: 'Asia/Shanghai' },
-  { label: $t('timezone.tokyo'), value: 'Asia/Tokyo' },
-  { label: $t('timezone.london'), value: 'Europe/London' },
-  { label: $t('timezone.newYork'), value: 'America/New_York' },
-]);
+const shortcutLabels = getShortcutModifierLabels();
+const localizedTimezoneOptions = computed(() =>
+  timezoneOptions.map(({ labelKey, value }) => ({
+    label: $t(labelKey),
+    value,
+  })),
+);
 
 function handleLocaleSelect(value: string): void {
   if (isSupportedLocale(value)) {
@@ -97,8 +105,9 @@ function handleLocaleSelect(value: string): void {
   <div class="flex items-center gap-0.5">
     <Button
       v-if="showGlobalSearch"
+      :aria-keyshortcuts="enableSearchShortcut ? 'Meta+K Control+K' : undefined"
       :aria-label="$t('header.globalSearch')"
-      class="border-header-border bg-header text-header-muted-foreground hover:bg-header-accent hover:text-header-foreground dark:bg-header dark:hover:bg-header-accent mr-1 hidden h-8 w-36 justify-between rounded-lg border px-2.5 font-normal shadow-none xl:flex"
+      class="border-header-border! bg-header! text-header-muted-foreground hover:bg-header-accent! hover:text-header-foreground mr-1 hidden h-8 w-36 justify-between rounded-lg border px-2.5 font-normal shadow-none xl:flex"
       variant="outline"
       @click="searchOpen = true"
     >
@@ -106,9 +115,11 @@ function handleLocaleSelect(value: string): void {
         <QinIcon class="size-4" icon="lucide:search" />
         {{ $t('header.search') }}
       </span>
-      <KbdGroup>
-        <Kbd>⌘</Kbd>
-        <Kbd>K</Kbd>
+      <KbdGroup v-if="enableSearchShortcut">
+        <Kbd class="bg-header-accent text-header-muted-foreground">
+          {{ shortcutLabels.primary }}
+        </Kbd>
+        <Kbd class="bg-header-accent text-header-muted-foreground">K</Kbd>
       </KbdGroup>
     </Button>
     <span v-if="showGlobalSearch" class="xl:hidden">
@@ -128,20 +139,26 @@ function handleLocaleSelect(value: string): void {
     <span v-if="showFullscreen" class="hidden md:inline-flex">
       <LayoutHeaderActionButton
         :active="isFullscreen"
-        :icon="isFullscreen ? 'lucide:minimize' : 'lucide:scan-line'"
         :label="
           isFullscreen
             ? $t('header.exitFullscreen')
             : $t('header.enterFullscreen')
         "
         @click="toggleFullscreen"
-      />
+      >
+        <template #icon>
+          <QinMorphIcon
+            class="size-4.5"
+            :icon="isFullscreen ? Minimize : ScanLine"
+          />
+        </template>
+      </LayoutHeaderActionButton>
     </span>
     <span v-if="showLanguageToggle" class="hidden sm:inline-flex">
       <LayoutHeaderSelectMenu
         icon="lucide:languages"
         :label="$t('header.language')"
-        :model-value="locale"
+        :model-value="props.locale"
         :options="localeOptions"
         @update:model-value="handleLocaleSelect"
       />
@@ -150,8 +167,8 @@ function handleLocaleSelect(value: string): void {
       <LayoutHeaderSelectMenu
         icon="lucide:clock-3"
         :label="$t('header.timezone')"
-        :model-value="timezone"
-        :options="timezoneOptions"
+        :model-value="props.timezone"
+        :options="localizedTimezoneOptions"
         @update:model-value="emit('timezoneChange', $event)"
       />
     </span>
@@ -170,20 +187,30 @@ function handleLocaleSelect(value: string): void {
     />
     <LayoutHeaderActionButton
       v-if="showThemeToggle"
-      :icon="dark ? 'lucide:sun' : 'lucide:moon'"
       :label="dark ? $t('header.themeLight') : $t('header.themeDark')"
       @click="emit('themeToggle', $event)"
-    />
+    >
+      <template #icon>
+        <QinMorphIcon class="size-[18px]" :icon="dark ? Sun : Moon" />
+      </template>
+    </LayoutHeaderActionButton>
     <LayoutUserMenu
       v-if="userName"
       :account="userAccount"
       :avatar="userAvatar"
       :description="userDescription"
       :email="userEmail"
+      :lock-shortcut="
+        enableLockShortcut ? `${shortcutLabels.alternate} L` : undefined
+      "
+      :logout-shortcut="
+        enableLogoutShortcut ? `${shortcutLabels.alternate} Q` : undefined
+      "
       :name="userName"
       :show-lock="showLockScreen"
       @lock="emit('lock')"
       @logout="emit('logout')"
+      @profile="emit('profile')"
     />
   </div>
 

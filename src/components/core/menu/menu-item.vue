@@ -130,7 +130,7 @@ function findFirstLeaf(item: FrameworkMenu): FrameworkMenu | undefined {
         />
       </HoverCardTrigger>
       <HoverCardContent align="start" class="w-56 p-2" side="right">
-        <div class="text-muted-foreground px-2 py-1.5 text-xs font-medium">
+        <div class="text-sidebar-foreground/70 px-2 py-1.5 text-xs font-medium">
           {{ item.name }}
         </div>
         <ul class="space-y-1">
@@ -150,7 +150,8 @@ function findFirstLeaf(item: FrameworkMenu): FrameworkMenu | undefined {
       </HoverCardContent>
     </HoverCard>
 
-    <Tooltip v-else>
+    <!-- Tooltip 仅在折叠态挂载，避免展开时积累的悬停状态在收回后重新出现。 -->
+    <Tooltip v-else-if="collapsed">
       <TooltipTrigger as-child>
         <MenuItemButton
           :active="isActive"
@@ -165,10 +166,24 @@ function findFirstLeaf(item: FrameworkMenu): FrameworkMenu | undefined {
           @click="handleClick"
         />
       </TooltipTrigger>
-      <TooltipContent v-if="collapsed" side="right">
+      <TooltipContent side="right">
         {{ item.name }}
       </TooltipContent>
     </Tooltip>
+
+    <MenuItemButton
+      v-else
+      :active="isActive"
+      :collapsed="false"
+      :collapsed-show-title="collapsedShowTitle"
+      :contains-active="containsActive"
+      :has-children="hasChildren"
+      :item="item"
+      :level="currentLevel"
+      :opened="opened"
+      :style-type="styleType"
+      @click="handleClick"
+    />
 
     <!-- 与 Vben 一致使用真实高度折叠，避免绝对定位退场产生菜单叠层残影。 -->
     <CollapseTransition>

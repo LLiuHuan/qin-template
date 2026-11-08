@@ -457,22 +457,20 @@ html.simple-mode .qin-layout-sidebar {
   box-shadow: none;
 }
 
-/*
- * 简洁模式下品牌区与 Header 使用同一底色且不绘制右边界；侧栏顶部和菜单
- * 内容仍保留边界，用于区分导航与业务内容。
- */
+/* 简洁模式下品牌区与 Header 使用同一底色，侧边导航仍保留内容分隔线。 */
 html.simple-mode [data-layout='top-left'] .qin-layout-sidebar-body {
   border-right-color: transparent;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--sidebar-border);
 }
 
+/* 混合布局的侧栏紧接 Header，简洁模式下不重复绘制顶部边线。 */
 html.simple-mode [data-layout='mix-top-left'] .qin-layout-sidebar,
 html.simple-mode [data-layout='mix-top-left-dual'] .qin-layout-sidebar {
-  border-top: 1px solid var(--border);
+  border-top-width: 0;
 }
 
 html.simple-mode [data-layout='top-left'] .qin-layout-sidebar-content {
-  border-right: 1px solid var(--border);
+  border-right: 1px solid var(--sidebar-border);
 }
 
 html.simple-mode [data-layout='top-left'] .qin-layout-sidebar-logo,
@@ -480,6 +478,13 @@ html.simple-mode [data-layout='top-left'] .qin-layout-header-logo {
   border-color: transparent;
   border-right-width: 0;
   background-color: var(--background-deep);
+}
+
+/* 侧边导航使用深色侧栏时，Header 内的品牌分区仍须跟随侧栏而非简洁模式底色。 */
+html.simple-mode [data-layout='top-left'] .qin-layout-header-logo.dark {
+  border-color: var(--sidebar-border);
+  border-right-width: 1px;
+  background-color: var(--sidebar);
 }
 
 /*

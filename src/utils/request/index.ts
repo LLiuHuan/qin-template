@@ -5,6 +5,7 @@
  * 类型冲突，请从 `@/utils/request/alova` 导入 Alova 的扩展 API。
  */
 export * from './axios';
+export * from './retry';
 export {
   AlovaClient,
   AlovaResponseError,

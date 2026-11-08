@@ -13,6 +13,9 @@ export default {
     brandEyebrow: 'Modern admin application foundation',
     brandHighlight: 'Make management simpler',
     brandTitle: 'Focus on your business.',
+    captcha: 'Verification code',
+    captchaPlaceholder: 'Enter the verification code',
+    captchaRefresh: 'Click to refresh the verification code',
     createAccount: 'Create account',
     error: {
       invalidResponse: 'The login service returned an invalid response',

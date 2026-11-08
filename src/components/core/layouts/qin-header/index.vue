@@ -5,9 +5,10 @@ import type { HeaderModeType, ThemeModeType } from '@/utils/preference';
 // import type { LayoutHeaderModeType, ThemeModeType } from '@vben/types';
 
 import { computed } from 'vue';
+import { Menu, PanelLeftClose, PanelLeftOpen, X } from 'lucide';
 
 // import { VbenIcon, VbenLogo } from '@vben-core/shadcn-ui';
-import { QinIcon, QinLogo } from '@/components/core/base';
+import { QinLogo, QinMorphIcon } from '@/components/core/base';
 import { Button } from '@/components/ui/button';
 import { ThemeModeOptions } from '@/utils/preference';
 
@@ -83,7 +84,7 @@ const logoStyle = computed((): CSSProperties => {
     :style="{ height: `${height}px` }"
     class="qin-layout-header border-header-border bg-header text-header-foreground shrink-0 border-b"
   >
-    <div class="flex h-full items-center gap-3 px-3">
+    <div class="flex h-full items-center gap-1.5 px-2 sm:gap-3 sm:px-3">
       <!-- Logo 区域：侧边布局可隐藏，顶部布局默认显示。 -->
       <div
         v-if="showLogo"
@@ -122,21 +123,22 @@ const logoStyle = computed((): CSSProperties => {
                 ? $t('layout.expandSidebar')
                 : $t('layout.collapseSidebar')
         "
-        class="text-header-muted-foreground hover:bg-header-accent hover:text-header-foreground dark:hover:bg-header-accent active:scale-95"
+        class="text-header-muted-foreground hover:bg-header-accent hover:text-header-foreground dark:hover:bg-header-accent active:scale-95 max-sm:size-8"
         size="icon"
         type="button"
         variant="ghost"
         @click="emit('toggle')"
       >
-        <QinIcon
+        <QinMorphIcon
+          class="size-5"
           :icon="
             mobileOpen
-              ? 'lucide:x'
+              ? X
               : mobile
-                ? 'lucide:menu'
+                ? Menu
                 : sidebarCollapsed
-                  ? 'lucide:panel-left-open'
-                  : 'lucide:panel-left-close'
+                  ? PanelLeftOpen
+                  : PanelLeftClose
           "
         />
       </Button>
@@ -147,7 +149,7 @@ const logoStyle = computed((): CSSProperties => {
       </div>
 
       <!-- 右侧区域：用户、通知、设置等入口放这里。 -->
-      <div class="flex shrink-0 items-center gap-2">
+      <div class="flex shrink-0 items-center gap-0.5 sm:gap-2">
         <slot name="right"></slot>
       </div>
     </div>

@@ -1,9 +1,10 @@
 <script lang="ts" setup>
 import { computed } from 'vue';
+import { ChevronsLeft, ChevronsRight } from 'lucide';
 
 import type { FrameworkMenu } from '../menu';
 import type { NavigationStyleType, ThemeModeType } from '@/utils/preference';
-import { QinIcon } from '@/components/core/base';
+import { QinIcon, QinMorphIcon } from '@/components/core/base';
 import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import {
@@ -118,7 +119,7 @@ const resolvedLogoSrc = computed(() =>
           { 'pb-12': showCollapseButton },
           styleType === 'plain' ? 'px-0' : 'px-2',
         ]"
-        class="min-h-0 flex-1 [scrollbar-width:thin] overflow-y-auto overscroll-contain py-2"
+        class="min-h-0 flex-1 scrollbar-thin overflow-y-auto overscroll-contain py-2"
       >
         <ul class="space-y-1">
           <li v-for="menu in menus" :key="menu.key ?? menu.path">
@@ -181,17 +182,12 @@ const resolvedLogoSrc = computed(() =>
       "
       class="bg-sidebar-accent/70 text-sidebar-foreground/60 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground absolute bottom-2 left-1/2 size-6 -translate-x-1/2 rounded-sm"
       size="icon"
-      :title="
-        collapsed
-          ? $t('layout.expandPrimaryMenu')
-          : $t('layout.collapsePrimaryMenu')
-      "
       variant="ghost"
       @click="emit('update:collapsed', !collapsed)"
     >
-      <QinIcon
+      <QinMorphIcon
         class="size-4"
-        :icon="collapsed ? 'lucide:chevrons-right' : 'lucide:chevrons-left'"
+        :icon="collapsed ? ChevronsRight : ChevronsLeft"
       />
     </Button>
   </aside>

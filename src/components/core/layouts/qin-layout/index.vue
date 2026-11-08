@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue';
 import { RouterView, useRoute } from 'vue-router';
 
 import type { QinLayoutEmits, QinLayoutProps } from './types';
+import { confirmPageLeave } from '@/composables/use-page-leave-guard';
 import {
   BreadcrumbDefaults,
   ContentDefaults,
@@ -216,7 +217,8 @@ watch(
   () => props.headerMode,
   () => resetHeaderVisibility(),
 );
-function refreshCurrentContent() {
+async function refreshCurrentContent() {
+  if (!(await confirmPageLeave([route.fullPath]))) return;
   contentRefreshKeys.value[route.fullPath] =
     (contentRefreshKeys.value[route.fullPath] ?? 0) + 1;
 }
@@ -245,6 +247,7 @@ function refreshCurrentContent() {
           <LayoutContentView
             :component="Component"
             :component-key="route.fullPath"
+            :iframe-keep-alive="false"
             :keep-alive="false"
             :loading="transitionLoading"
             :transition-enable="transitionEnable"
@@ -263,7 +266,7 @@ function refreshCurrentContent() {
     :inert="contentInert"
   >
     <LayoutRail
-      v-if="isSidebarMixedNav && !resolvedIsMobile"
+      v-if="isSidebarMixedNav && hasSidebar && !resolvedIsMobile"
       :active="resolvedRailActivePath"
       :collapsed="sidebarMixedCollapsed"
       :collapse-width="sideCollapseWidth"
@@ -284,7 +287,7 @@ function refreshCurrentContent() {
     />
 
     <QinSidebar
-      v-if="isSideContainedLayout"
+      v-if="isSideContainedLayout && shouldRenderSidebar"
       :collapsed="sidebarVisualCollapsed"
       height="100dvh"
       :draggable="
@@ -321,12 +324,15 @@ function refreshCurrentContent() {
           @select="handleMenuSelect"
         />
       </slot>
-      <template v-if="hasRail && sidebarCollapsedButton" #footer>
+      <template
+        v-if="hasRail && (props.sidebarCollapsedButton || sidebarFixedButton)"
+        #footer
+      >
         <LayoutDualSidebarActions
           :collapsed="sidebarExtraCollapsed"
           :fixed="sidebarExtraFixed"
-          :show-collapse="sidebarCollapsedButton"
-          :show-fixed="sidebarFixedButton && !sidebarVisualCollapsed"
+          :show-collapse="props.sidebarCollapsedButton"
+          :show-fixed="props.sidebarFixedButton && !sidebarVisualCollapsed"
           @toggle-collapse="toggleExtraMenu"
           @toggle-fixed="toggleExtraFixed"
         />
@@ -411,7 +417,7 @@ function refreshCurrentContent() {
         class="flex"
       >
         <LayoutRail
-          v-if="isHeaderMixedNav && !resolvedIsMobile"
+          v-if="isHeaderMixedNav && hasSidebar && !resolvedIsMobile"
           :active="resolvedRailActivePath"
           :collapsed="sidebarMixedCollapsed"
           :collapse-width="sideCollapseWidth"
@@ -468,12 +474,15 @@ function refreshCurrentContent() {
               @select="handleMenuSelect"
             />
           </slot>
-          <template v-if="hasRail && sidebarCollapsedButton" #footer>
+          <template
+            v-if="hasRail && (sidebarCollapsedButton || sidebarFixedButton)"
+            #footer
+          >
             <LayoutDualSidebarActions
               :collapsed="sidebarExtraCollapsed"
               :fixed="sidebarExtraFixed"
-              :show-collapse="sidebarCollapsedButton"
-              :show-fixed="sidebarFixedButton && !sidebarVisualCollapsed"
+              :show-collapse="props.sidebarCollapsedButton"
+              :show-fixed="props.sidebarFixedButton && !sidebarVisualCollapsed"
               @toggle-collapse="toggleExtraMenu"
               @toggle-fixed="toggleExtraFixed"
             />
@@ -525,6 +534,7 @@ function refreshCurrentContent() {
                   <LayoutContentView
                     :component="Component"
                     :component-key="currentContentKey"
+                    :iframe-keep-alive="tabbarEnable && tabbarKeepAlive"
                     :keep-alive="
                       tabbarKeepAlive && route.meta.keepAlive !== false
                     "

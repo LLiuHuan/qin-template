@@ -128,8 +128,8 @@ onBeforeUnmount(endDrag);
       :aria-hidden="floating && !visible ? true : undefined"
       :class="[
         theme,
-        // 非浮层侧栏不创建层叠上下文，让拖拽条的 z-50 可以越过 Header。
-        floating ? 'absolute inset-y-0 left-0 z-40' : 'relative',
+        // 收起浮层时宽度仍在过渡；普通态保持同一导航层级，避免标签栏盖住侧栏。
+        floating ? 'absolute inset-y-0 left-0 z-40' : 'relative z-40',
         {
           'shadow-xl': floating && visible,
           'pointer-events-none -translate-x-2 opacity-0': floating && !visible,
@@ -143,7 +143,7 @@ onBeforeUnmount(endDrag);
     >
       <!-- 内容单独裁剪，拖拽条可以越过侧栏边界显示在内容区域上方。 -->
       <div
-        class="qin-layout-sidebar-body border-border bg-sidebar flex size-full flex-col overflow-hidden border-r"
+        class="qin-layout-sidebar-body border-sidebar-border bg-sidebar flex size-full flex-col overflow-hidden border-r"
       >
         <!-- 侧栏 logo：普通侧边布局下显示，顶部通栏布局下隐藏。 -->
         <div
@@ -182,7 +182,7 @@ onBeforeUnmount(endDrag);
             footerFloating
               ? 'absolute right-3 bottom-2 left-3 z-10 flex items-center justify-end gap-2'
               : [
-                  'border-border flex shrink-0 items-center border-t p-2',
+                  'border-sidebar-border flex shrink-0 items-center border-t p-2',
                   collapsed ? 'justify-center' : 'justify-end',
                 ]
           "
