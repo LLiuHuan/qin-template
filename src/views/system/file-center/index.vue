@@ -75,6 +75,13 @@ const filters = reactive({
 const uploadVisible = ref(false);
 const uploadFile = ref<File>();
 const uploadKind = ref<string>(FileKind.Other);
+
+// 远程转存与上传共用同一套分类约束，区别只在数据源是 URL 而不是本地文件。
+// Remote transfer shares the upload kind constraints; only the source differs (URL instead of a local file).
+const transferVisible = ref(false);
+const transferUrl = ref('');
+const transferKind = ref<string>(FileKind.Image);
+const transferring = ref(false);
 const detail = ref<FileDetail>();
 const detailVisible = ref(false);
 const deleteTarget = ref<FileSummary>();
@@ -177,6 +184,28 @@ function changePage(next: number): void {
   if (next < 1) return;
   page.value = next;
   void loadList();
+}
+
+function openTransfer(): void {
+  transferUrl.value = '';
+  transferKind.value = FileKind.Image;
+  transferVisible.value = true;
+}
+
+async function submitTransfer(): Promise<void> {
+  const url = transferUrl.value.trim();
+  if (!url || transferring.value) return;
+  transferring.value = true;
+  try {
+    const result = await FileAPI.transferFileApi(url, transferKind.value);
+    notify($t('systemFile.transferred', { name: result.name }));
+    transferVisible.value = false;
+    await loadList();
+  } catch {
+    // 请求拦截器已经统一提示错误。
+  } finally {
+    transferring.value = false;
+  }
 }
 
 function openUpload(): void {
@@ -343,6 +372,12 @@ onMounted(loadList);
             >
               <QinIcon class="size-4" icon="lucide:eraser" />
               {{ $t('systemFile.cleanup') }}
+            </Button>
+          </AccessControl>
+          <AccessControl :codes="['sys:file:upload']">
+            <Button type="button" variant="outline" @click="openTransfer">
+              <QinIcon class="size-4" icon="lucide:link" />
+              {{ $t('systemFile.transfer') }}
             </Button>
           </AccessControl>
           <AccessControl :codes="['sys:file:upload']">
@@ -525,6 +560,67 @@ onMounted(loadList);
           </Button>
           <Button type="button" :disabled="!canUpload" @click="submitUpload">
             {{ $t('systemFile.uploadSubmit') }}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+
+    <Dialog v-model:open="transferVisible">
+      <DialogContent class="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{{ $t('systemFile.transferTitle') }}</DialogTitle>
+        </DialogHeader>
+
+        <div class="space-y-4">
+          <label class="flex flex-col gap-1.5 text-sm">
+            <span class="text-muted-foreground">
+              {{ $t('systemFile.transferUrl') }}
+            </span>
+            <Input
+              v-model="transferUrl"
+              class="h-9 font-mono text-xs"
+              :placeholder="$t('systemFile.transferPlaceholder')"
+            />
+            <span class="text-muted-foreground text-xs">
+              {{ $t('systemFile.transferHint') }}
+            </span>
+          </label>
+
+          <label class="flex flex-col gap-1.5 text-sm">
+            <span class="text-muted-foreground">{{
+              $t('systemFile.kind')
+            }}</span>
+            <Select v-model="transferKind">
+              <SelectTrigger class="h-9">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem
+                  v-for="option in kindOptions"
+                  :key="option.value"
+                  :value="option.value"
+                >
+                  {{ $t(option.labelKey) }}
+                </SelectItem>
+              </SelectContent>
+            </Select>
+          </label>
+        </div>
+
+        <DialogFooter>
+          <Button
+            type="button"
+            variant="outline"
+            @click="transferVisible = false"
+          >
+            {{ $t('common.cancel') }}
+          </Button>
+          <Button
+            type="button"
+            :disabled="transferring || !transferUrl.trim()"
+            @click="submitTransfer"
+          >
+            {{ $t('systemFile.transferSubmit') }}
           </Button>
         </DialogFooter>
       </DialogContent>

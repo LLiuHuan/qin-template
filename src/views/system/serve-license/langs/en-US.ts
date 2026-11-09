@@ -1,0 +1,82 @@
+import type { LocaleMessages } from '@/locales/typing';
+
+export default {
+  route: {
+    serveLicense: 'Service licenses',
+  },
+  systemServeLicense: {
+    allowedIps: 'IP allow-list',
+    allowedIpsHint:
+      'Separate addresses with commas; use * or leave blank for unlimited.',
+    appid: 'Application ID',
+    create: 'New license',
+    deleted: '{count} service licenses deleted',
+    deleteConfirm:
+      'These credentials stop working immediately after deletion and cannot be restored; each call deletes at most 100 licenses.',
+    deleteSelected: 'Delete selected ({count})',
+    deleteTitle: 'Delete {count} licenses?',
+    detail: 'View detail',
+    detailHint:
+      'The detail includes the secret and expiry flag that the list omits.',
+    detailTitle: 'Service license detail',
+    edit: 'Edit license',
+    empty: 'No matching service licenses',
+    enableLicense: 'Enable this license',
+    endAt: 'Expires at',
+    endAtHint:
+      'Must be later than now; the value is converted to Unix seconds on save.',
+    endAtRequired: 'Select an expiry time',
+    expired: 'Expired',
+    expiredAll: 'All',
+    expiredFilter: 'Expiry',
+    expiredOnly: 'Expired only',
+    export: 'Export',
+    exported: 'Service licenses exported',
+    formHint:
+      'The application id accepts letters, digits, underscores, dots, and dashes; an online limit of 0 is treated as 1.',
+    group: 'Group',
+    hideSecret: 'Hide secret',
+    id: 'ID',
+    lastLogin: 'Last login',
+    listHint:
+      'The list never returns the secret; it is only visible in the detail. Expiry values are converted from Unix seconds to local time.',
+    name: 'Name',
+    onlineLimit: 'Online limit',
+    remark: 'Remark',
+    remarkPlaceholder: 'Optional operator note',
+    reset: 'Reset',
+    routes: 'Route assignment',
+    routesAssigned: '{count} custom routes assigned',
+    routesDefault: 'Using the default group routes',
+    routesHint:
+      'One route per line, up to 500 entries; leaving it blank submits null and falls back to the default group routes.',
+    routesPlaceholder: '/admin/user/list\n/admin/role/list',
+    routesSaved: 'License routes updated',
+    routesTarget: 'Target license: {name}',
+    routesTitle: 'Assign license routes',
+    routesTooMany: 'At most 500 routes can be assigned at once',
+    saved: 'Service license saved',
+    search: 'Search',
+    secretKey: 'Secret key',
+    secretKeyCreateHint:
+      'Leave blank to let the server generate a 32-character hexadecimal secret; afterwards it is only visible in the detail.',
+    secretKeyCreatePlaceholder: 'Leave blank to generate',
+    secretKeyEditHint:
+      'Leave blank to keep the current secret; enter a value to replace it.',
+    secretKeyEditPlaceholder: 'Leave blank to keep the current secret',
+    secretMasked: '•••••••••••••••• (hidden)',
+    selectAll: 'Select the current page',
+    selectRow: 'Select this row',
+    showSecret: 'Show secret',
+    status: 'Status',
+    statusAll: 'All statuses',
+    statusDisabled: 'Disabled',
+    statusEnabled: 'Enabled',
+    statusUpdated: 'License status updated',
+    summary: '{total} licenses, {selected} selected',
+    tooManyDelete: 'At most 100 licenses can be deleted at once',
+    unexpired: 'Valid',
+    unexpiredOnly: 'Valid only',
+    unlimited: 'Unlimited',
+  },
+} satisfies LocaleMessages;

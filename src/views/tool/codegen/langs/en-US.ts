@@ -1,0 +1,76 @@
+import type { LocaleSchema } from '@/locales/typing';
+
+type DefaultLocaleMessages = typeof import('./zh-CN').default;
+
+export default {
+  route: {
+    codegen: 'Code generation',
+  },
+  toolCodegen: {
+    genType: 'Generation type',
+    genTemplate: 'Template',
+    status: 'Status',
+    statusOk: 'Generated',
+    statusWait: 'Not generated',
+    statusFail: 'Failed',
+    all: 'All',
+    varName: 'Entity name',
+    tableName: 'Table',
+    tableComment: 'Menu name',
+    dbName: 'Database',
+    daoName: 'DAO model',
+    addonName: 'Addon',
+    noAddon: 'Not part of an addon',
+    menuParent: 'Parent menu',
+    menuRoot: 'Root',
+    menuSort: 'Menu order',
+    runDao: 'Regenerate DAO/Entity',
+    runDaoHint: 'Check for a brand-new table; regenerates every DAO file',
+    runService: 'Regenerate Service interfaces',
+    runServiceHint: 'Requires the service section in hack/config.yaml',
+    updatedAt: 'Updated',
+    actions: 'Actions',
+    search: 'Search',
+    reset: 'Reset',
+    create: 'New plan',
+    edit: 'Edit plan',
+    empty: 'No generation plans yet',
+    devHint:
+      'The generator is development-only: beyond login and permission codes it also requires the hggen.allowedIPs allow-list, and writing really modifies repository files.',
+    formHint:
+      'Picking a database and table fills the entity and menu names automatically; every column attribute can be adjusted below.',
+    tablePlaceholder: 'Select a table',
+    columns: 'Column attributes',
+    columnsHint:
+      'Toggles decide whether a column appears in lists, forms, queries, and exports',
+    columnName: 'Column',
+    columnDc: 'Description',
+    columnType: 'Type',
+    isList: 'List',
+    isEdit: 'Form',
+    isQuery: 'Query',
+    isExport: 'Export',
+    isSort: 'Sort',
+    required: 'Required',
+    queryWhere: 'Query mode',
+    formMode: 'Component',
+    width: 'Width',
+    columnsEmpty:
+      'Select a table first; column attributes are derived from the schema',
+    preview: 'Preview',
+    previewTitle: 'Generation preview',
+    previewHint: 'Preview only renders; files are created by the write action.',
+    previewEmpty: 'No files to preview',
+    build: 'Write files',
+    deleteTitle: 'Delete generation plan "{name}"',
+    deleteConfirm:
+      'Only the plan is removed; already generated files are untouched.',
+    saved: 'Generation plan saved',
+    deleted: 'Generation plan deleted',
+    built: 'Generation finished',
+    varNameInvalid:
+      'Entity name must start with a letter and contain only letters, digits, and underscores (2–24 characters)',
+    requiredHint: 'Choose a database and table, then fill the menu name',
+    summary: '{total} generation plans',
+  },
+} satisfies LocaleSchema<DefaultLocaleMessages>;

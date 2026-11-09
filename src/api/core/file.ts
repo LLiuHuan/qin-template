@@ -114,6 +114,14 @@ const FileAPI = {
     });
   },
 
+  /** 转存远程文件：后端下载链接后写入当前存储，不接受任意本地路径。 */
+  async transferFileApi(url: string, kind: string): Promise<FileDetail> {
+    return requestClient.post<FileDetail>(`${FILE_BASE_URL}/transfer`, {
+      kind,
+      url,
+    });
+  },
+
   /** 按明确 ID 集合删除文件元数据；后端拒绝空集合与超大批次。 */
   async deleteFilesApi(ids: number[]): Promise<void> {
     await requestClient.delete(FILE_BASE_URL, { data: { ids } });

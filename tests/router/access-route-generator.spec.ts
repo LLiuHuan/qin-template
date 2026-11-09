@@ -281,6 +281,50 @@ const backendMenuBaselinePayload = [
         component: 'system/verification-delivery/index',
         meta: { title: '验证码投递', icon: 'lucide:mail-check', order: 14 },
       },
+      {
+        name: 'SystemNotice',
+        path: '/system/notice',
+        component: 'system/notice/index',
+        meta: { title: '通知公告', icon: 'lucide:megaphone', order: 12 },
+      },
+      {
+        name: 'SystemOnlineUser',
+        path: '/system/online-user',
+        component: 'system/online-user/index',
+        meta: { title: '在线用户', icon: 'lucide:users', order: 13 },
+      },
+      {
+        name: 'SystemMonitorHost',
+        path: '/system/monitor',
+        component: 'system/monitor/index',
+        meta: { title: '服务监控', icon: 'lucide:activity', order: 14 },
+      },
+      {
+        name: 'SystemServeLicense',
+        path: '/system/serve-license',
+        component: 'system/serve-license/index',
+        meta: { title: '服务许可证', icon: 'lucide:key-round', order: 15 },
+      },
+    ],
+  },
+  {
+    name: 'Tool',
+    path: '/tool',
+    component: 'BasicLayout',
+    meta: { title: '开发工具', icon: 'lucide:wrench', order: 110 },
+    children: [
+      {
+        name: 'ToolCodegen',
+        path: '/tool/codegen',
+        component: 'tool/codegen/index',
+        meta: { title: '代码生成', icon: 'lucide:file-code-2', order: 1 },
+      },
+      {
+        name: 'ToolAddons',
+        path: '/tool/addons',
+        component: 'tool/addons/index',
+        meta: { title: '插件管理', icon: 'lucide:puzzle', order: 2 },
+      },
     ],
   },
 ];
@@ -289,19 +333,25 @@ describe('convertBackendRoutes 与后端菜单基线', () => {
   it('解析后端 /menu/all 基线载荷并让每个叶子落到真实页面组件', () => {
     const routes = convertBackendRoutes(backendMenuBaselinePayload);
 
-    expect(routes).toHaveLength(1);
+    expect(routes).toHaveLength(2);
     const system = routes[0];
     expect(system?.name).toBe('System');
     expect(system?.path).toBe('/system');
-    expect(system?.children).toHaveLength(14);
+    // 系统管理目录覆盖 V0044/V0045/V0048/V0051 种下的全部页面。
+    // The system directory covers every page seeded by V0044, V0045, V0048, and V0051.
+    expect(system?.children).toHaveLength(18);
+    expect(routes[1]?.name).toBe('Tool');
+    expect(routes[1]?.children).toHaveLength(2);
 
-    for (const child of system?.children ?? []) {
-      // 组件必须是构建期解析出的加载器，而不是被静默丢弃为 undefined。
-      // The component must be a loader resolved at build time instead of being silently dropped to undefined.
-      expect(typeof child.component).toBe('function');
-      expect(
-        (child.meta as { title?: string } | undefined)?.title,
-      ).toBeTruthy();
+    for (const group of routes) {
+      for (const child of group.children ?? []) {
+        // 组件必须是构建期解析出的加载器，而不是被静默丢弃为 undefined。
+        // The component must be a loader resolved at build time instead of being silently dropped to undefined.
+        expect(typeof child.component).toBe('function');
+        expect(
+          (child.meta as { title?: string } | undefined)?.title,
+        ).toBeTruthy();
+      }
     }
   });
 

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
 
+import ChannelAPI from '@/api/core/channel';
+import type { ChannelProbeItem } from '@/api/core/channel';
 import MessageLogAPI, {
   DeliveryStatus,
   MessageChannel,
@@ -32,6 +34,7 @@ import { Button } from '@/components/ui/button';
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -60,6 +63,16 @@ const detail = ref<DeliveryLogDetail>();
 const detailVisible = ref(false);
 const deleteTarget = ref<DeliveryLogRecord>();
 const deleteVisible = ref(false);
+
+// 通道自检与发送记录解耦：探针只读配置，测试投递必须显式指定收件人。
+// Channel self-checks are separate from delivery records: the probe is read-only and test delivery requires an explicit recipient.
+const channelVisible = ref(false);
+const channelLoading = ref(false);
+const channelItems = ref<ChannelProbeItem[]>([]);
+const testEmail = ref('');
+const testMobile = ref('');
+const sendingTest = ref(false);
+const testResult = ref('');
 
 /** 两个渠道是独立端点，因此只在切换渠道时重新拉取而不是前端过滤。 */
 const recipientLabel = computed(() =>
@@ -171,6 +184,61 @@ async function confirmDelete(): Promise<void> {
   }
 }
 
+async function openChannelCheck(): Promise<void> {
+  channelVisible.value = true;
+  testResult.value = '';
+  channelLoading.value = true;
+  try {
+    channelItems.value = await ChannelAPI.probeApi();
+  } catch {
+    // 探针失败由请求拦截器提示，界面保留空列表。
+  } finally {
+    channelLoading.value = false;
+  }
+}
+
+/** 测试投递只在用户显式填写收件人后执行，绝不回退到当前登录账号。 */
+async function sendTest(kind: 'email' | 'sms'): Promise<void> {
+  if (sendingTest.value) return;
+  sendingTest.value = true;
+  testResult.value = '';
+  try {
+    if (kind === 'email') {
+      const result = await ChannelAPI.sendTestEmailApi(testEmail.value.trim());
+      testResult.value = $t('systemMessageLog.testEmailSent', {
+        recipient: result.maskedRecipient,
+        time: formatUnixSeconds(result.deliveredAt),
+      });
+    } else {
+      const result = await ChannelAPI.sendTestSmsApi(testMobile.value.trim());
+      testResult.value = $t('systemMessageLog.testSmsSent', {
+        accepted: result.accepted
+          ? $t('systemMessageLog.accepted')
+          : $t('systemMessageLog.rejected'),
+        recipient: result.maskedRecipient,
+        time: formatUnixSeconds(result.deliveredAt),
+      });
+    }
+    notify(testResult.value);
+  } catch {
+    // 投递失败由请求拦截器提示具体原因。
+  } finally {
+    sendingTest.value = false;
+  }
+}
+
+/** 通道接口返回 Unix 秒；0 表示没有真实投递，应显示占位符。 */
+function formatUnixSeconds(value?: number): string {
+  if (!value) return '—';
+  return formatTimestamp(new Date(value * 1000).toISOString());
+}
+
+function channelName(value: string): string {
+  return value === 'EMAIL'
+    ? $t('systemMessageLog.email')
+    : $t('systemMessageLog.mobile');
+}
+
 onMounted(loadList);
 </script>
 
@@ -236,6 +304,12 @@ onMounted(loadList);
           <Button type="button" variant="outline" @click="resetAndSearch">
             {{ $t('systemMessageLog.reset') }}
           </Button>
+          <AccessControl :codes="['sys:channel:probe']">
+            <Button type="button" variant="outline" @click="openChannelCheck">
+              <QinIcon class="size-4" icon="lucide:plug-zap" />
+              {{ $t('systemMessageLog.channelCheck') }}
+            </Button>
+          </AccessControl>
         </div>
       </form>
     </DataPanel>
@@ -460,5 +534,127 @@ onMounted(loadList);
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
+
+    <Dialog v-model:open="channelVisible">
+      <DialogContent class="sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>{{
+            $t('systemMessageLog.channelCheckTitle')
+          }}</DialogTitle>
+          <DialogDescription>
+            {{ $t('systemMessageLog.channelCheckHint') }}
+          </DialogDescription>
+        </DialogHeader>
+
+        <div class="space-y-4">
+          <div class="grid gap-3 sm:grid-cols-2">
+            <div
+              v-for="item in channelItems"
+              :key="item.channel"
+              class="border-border rounded-lg border p-3"
+            >
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-sm font-medium">
+                  {{ channelName(item.channel) }}
+                </span>
+                <StatusBadge :tone="item.ready ? 'success' : 'danger'" dot>
+                  {{
+                    item.ready
+                      ? $t('systemMessageLog.channelReady')
+                      : $t('systemMessageLog.channelNotReady')
+                  }}
+                </StatusBadge>
+              </div>
+              <p class="text-muted-foreground mt-1 text-xs">
+                {{
+                  $t('systemMessageLog.channelDriver', {
+                    driver: item.driver || '—',
+                  })
+                }}
+              </p>
+              <ul
+                v-if="item.problems.length > 0"
+                class="text-destructive mt-2 space-y-1 text-xs"
+              >
+                <li v-for="problem in item.problems" :key="problem">
+                  · {{ problem }}
+                </li>
+              </ul>
+              <p v-else class="text-muted-foreground mt-2 text-xs">
+                {{ $t('systemMessageLog.channelNoProblems') }}
+              </p>
+            </div>
+            <p
+              v-if="channelLoading"
+              class="text-muted-foreground text-sm sm:col-span-2"
+            >
+              {{ $t('systemMessageLog.channelLoading') }}
+            </p>
+          </div>
+
+          <div class="grid gap-3 sm:grid-cols-2">
+            <div class="border-border rounded-lg border p-3">
+              <p class="text-sm font-medium">
+                {{ $t('systemMessageLog.testEmailTitle') }}
+              </p>
+              <Input
+                v-model="testEmail"
+                class="mt-2 h-9"
+                :placeholder="$t('systemMessageLog.testEmailPlaceholder')"
+                type="email"
+              />
+              <AccessControl :codes="['sys:channel:test']">
+                <Button
+                  class="mt-2 w-full"
+                  :disabled="sendingTest || !testEmail.trim()"
+                  type="button"
+                  variant="outline"
+                  @click="sendTest('email')"
+                >
+                  {{ $t('systemMessageLog.sendTest') }}
+                </Button>
+              </AccessControl>
+            </div>
+
+            <div class="border-border rounded-lg border p-3">
+              <p class="text-sm font-medium">
+                {{ $t('systemMessageLog.testSmsTitle') }}
+              </p>
+              <Input
+                v-model="testMobile"
+                class="mt-2 h-9"
+                :placeholder="$t('systemMessageLog.testSmsPlaceholder')"
+                type="tel"
+              />
+              <AccessControl :codes="['sys:channel:test']">
+                <Button
+                  class="mt-2 w-full"
+                  :disabled="sendingTest || !testMobile.trim()"
+                  type="button"
+                  variant="outline"
+                  @click="sendTest('sms')"
+                >
+                  {{ $t('systemMessageLog.sendTest') }}
+                </Button>
+              </AccessControl>
+            </div>
+          </div>
+
+          <p v-if="testResult" class="text-muted-foreground text-xs">
+            {{ testResult }}
+          </p>
+        </div>
+
+        <DialogFooter>
+          <Button
+            type="button"
+            variant="outline"
+            @click="channelVisible = false"
+          >
+            {{ $t('common.close') }}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   </div>
 </template>
