@@ -75,7 +75,7 @@ const PostAPI = {
   /** 读取当前最大排序，供新增时给出建议值。 */
   async getPostMaxSortApi(): Promise<number> {
     const result = await requestClient.get<{ sort?: number }>(
-      `${POST_BASE_URL}/maxSort`,
+      `${POST_BASE_URL}/max-sort`,
     );
     return Number(result?.sort ?? 0);
   },

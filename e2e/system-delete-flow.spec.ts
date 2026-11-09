@@ -54,8 +54,8 @@ async function mockApi(page: Page): Promise<void> {
       const responses: Record<string, unknown> = {
         '/api/admin/dept/delete': {},
         '/api/admin/dept/list': { ids: [1], list: [DEPT_ROW] },
-        '/api/admin/dept/maxSort': { sort: 1 },
-        '/api/admin/dept/treeOption': [
+        '/api/admin/dept/max-sort': { sort: 1 },
+        '/api/admin/dept/tree-option': [
           { id: 1, pid: 0, name: 'Qin Admin 集团', disabled: false },
         ],
         '/api/admin/post/delete': {},
@@ -66,7 +66,7 @@ async function mockApi(page: Page): Promise<void> {
           pageCount: 1,
           totalCount: 1,
         },
-        '/api/admin/post/maxSort': { sort: 1 },
+        '/api/admin/post/max-sort': { sort: 1 },
         '/api/auth/captcha': { enabled: false },
         '/api/auth/codes': CODES,
         '/api/auth/login': { accessToken: 'temp-token' },

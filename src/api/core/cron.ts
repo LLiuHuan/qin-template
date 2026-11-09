@@ -1,7 +1,7 @@
 import { requestClient } from '@/api/request';
 
 const CRON_BASE_URL = '/admin/cron';
-const CRON_GROUP_BASE_URL = '/admin/cronGroup';
+const CRON_GROUP_BASE_URL = '/admin/cron-groups';
 
 /** 任务并发策略，与后端 consts.CronPolicy* 一致。 */
 const CronPolicy = {
@@ -285,7 +285,7 @@ const CronAPI = {
 
   async getJobMaxSortApi(groupId: number): Promise<number> {
     const result = await requestClient.get<{ sort?: number }>(
-      `${CRON_BASE_URL}/maxSort`,
+      `${CRON_BASE_URL}/max-sort`,
       { params: { groupId } },
     );
     return result?.sort ?? 0;
@@ -293,14 +293,14 @@ const CronAPI = {
 
   async getJobRuntimeSyncApi(taskId: number): Promise<CronRuntimeSyncRecord> {
     return requestClient.get<CronRuntimeSyncRecord>(
-      `${CRON_BASE_URL}/runtimeSync`,
+      `${CRON_BASE_URL}/runtime-sync`,
       { params: { taskId } },
     );
   },
 
   async retryRuntimeSyncApi(id: number): Promise<CronRuntimeSyncRecord> {
     return requestClient.post<CronRuntimeSyncRecord>(
-      `${CRON_BASE_URL}/runtimeSync/retry`,
+      `${CRON_BASE_URL}/runtime-sync/retry`,
       { id },
     );
   },
@@ -424,7 +424,7 @@ const CronAPI = {
 
   async getGroupMaxSortApi(pid: number): Promise<number> {
     const result = await requestClient.get<{ sort?: number }>(
-      `${CRON_GROUP_BASE_URL}/maxSort`,
+      `${CRON_GROUP_BASE_URL}/max-sort`,
       { params: { pid } },
     );
     return result?.sort ?? 0;

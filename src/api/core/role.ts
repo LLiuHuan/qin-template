@@ -130,14 +130,14 @@ const RoleAPI = {
   /** 获取可分配的数据范围选项。 */
   async getRoleDataScopeOptionsApi(): Promise<RoleDataScopeOption[]> {
     const result = await requestClient.get<{ list?: RoleDataScopeOption[] }>(
-      `${ROLE_BASE_URL}/dataScope/select`,
+      `${ROLE_BASE_URL}/data-scope/select`,
     );
     return result?.list ?? [];
   },
 
   /** 更新角色数据范围；接口只接受可落地的取值。 */
   async editRoleDataScopeApi(id: number, dataScope: number): Promise<void> {
-    await requestClient.post(`${ROLE_BASE_URL}/dataScope/edit`, {
+    await requestClient.post(`${ROLE_BASE_URL}/data-scope/edit`, {
       dataScope,
       id,
     });

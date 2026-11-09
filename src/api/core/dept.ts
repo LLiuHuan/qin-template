@@ -109,7 +109,7 @@ const DeptAPI = {
   /** 读取当前最大排序，供新增时给出建议值。 */
   async getDeptMaxSortApi(): Promise<number> {
     const result = await requestClient.get<{ sort?: number }>(
-      `${DEPT_BASE_URL}/maxSort`,
+      `${DEPT_BASE_URL}/max-sort`,
     );
     return Number(result?.sort ?? 0);
   },
@@ -117,7 +117,7 @@ const DeptAPI = {
   /** 读取完整部门关系树，用于上级部门选择。 */
   async getDeptTreeOptionApi(): Promise<DeptOptionNode[]> {
     const result = await requestClient.get<DeptOptionNode[] | null>(
-      `${DEPT_BASE_URL}/treeOption`,
+      `${DEPT_BASE_URL}/tree-option`,
     );
     return result ?? [];
   },

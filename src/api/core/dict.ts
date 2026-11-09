@@ -1,7 +1,7 @@
 import { requestClient } from '@/api/request';
 
 const DICT_BASE_URL = '/admin/dict';
-const DICT_ITEM_BASE_URL = '/admin/dictItem';
+const DICT_ITEM_BASE_URL = '/admin/dict-items';
 
 /** 后端状态码：1 启用、2 禁用（与 consts.StatusEnabled/StatusDisable 一致）。 */
 const DictStatus = {
@@ -143,7 +143,7 @@ const DictAPI = {
    */
   async getDictOptionApi(type: string): Promise<DictOption[]> {
     const result = await requestClient.get<DictOption[] | null>(
-      `${DICT_ITEM_BASE_URL}/option/${encodeURIComponent(type)}`,
+      `${DICT_ITEM_BASE_URL}/options/${encodeURIComponent(type)}`,
     );
     return Array.isArray(result) ? result : [];
   },

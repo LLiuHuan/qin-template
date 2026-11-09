@@ -129,8 +129,8 @@ async function mockApi(page: Page): Promise<void> {
           subjectId: 16,
           subjectType: 'role',
         },
-        '/api/admin/role/dataScope/edit': {},
-        '/api/admin/role/dataScope/select': { list: SCOPE_OPTIONS },
+        '/api/admin/role/data-scope/edit': {},
+        '/api/admin/role/data-scope/select': { list: SCOPE_OPTIONS },
         '/api/admin/role/list': {
           list: ROLE_ROWS,
           page: 1,
@@ -203,7 +203,7 @@ test('数据范围选项只包含可分配范围并提交到独立端点', async
 
   const request = page.waitForRequest(
     (candidate) =>
-      candidate.url().includes('/api/admin/role/dataScope/edit') &&
+      candidate.url().includes('/api/admin/role/data-scope/edit') &&
       candidate.method() === 'POST',
   );
   await dialog.getByRole('button', { name: '保存数据范围' }).click();

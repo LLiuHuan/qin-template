@@ -62,7 +62,7 @@ async function mockApi(page: Page): Promise<void> {
     async (route) => {
       const { pathname } = new URL(route.request().url());
       const responses: Record<string, unknown> = {
-        '/api/admin/dept/treeOption': [
+        '/api/admin/dept/tree-option': [
           {
             id: 1,
             pid: 0,

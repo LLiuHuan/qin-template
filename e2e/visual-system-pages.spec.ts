@@ -398,10 +398,10 @@ async function mockApi(page: Page): Promise<void> {
           pageCount: 1,
           totalCount: POST_ROWS.length,
         },
-        '/api/admin/post/maxSort': { sort: 5 },
+        '/api/admin/post/max-sort': { sort: 5 },
         '/api/admin/dept/list': { ids: [2], list: DEPT_ROWS },
-        '/api/admin/dept/maxSort': { sort: 3 },
-        '/api/admin/dept/treeOption': [
+        '/api/admin/dept/max-sort': { sort: 3 },
+        '/api/admin/dept/tree-option': [
           {
             id: 1,
             pid: 0,
