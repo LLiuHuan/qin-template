@@ -129,6 +129,20 @@
 | 运行时配置 hash 化 + CI 三改 | `1d6842fa6` | `vite/plugins/extra-app-config.ts` 100% 是改前形态（`:7 _app.config.js`、`:40` 用 `?v=` query） | `_app-config-{version}-{hash}.js`（1-2h）+ `ci-ok` 聚合 job / 抽 setup action / 加 `.node-version`（1h） | 2.5h |
 | `scripts/*.mjs` 无类型检查 | `26706d65c`（思想） | `tsc --allowJs --checkJs` 实测 4 条真错：`scripts/create/index.mjs(431,52) TS2339: Property 'env' does not exist on type '{ allowFailure?: boolean; }'` + `(592,59)(593,62)(597,7) TS2353`，根因 `gitRun(args, cwd, { allowFailure = false, env } = {})` 的 `env` 没进类型 | 新增 `tsconfig.scripts.json`（`allowJs+checkJs`、`target es2023`、`types ["node"]`、`include ["scripts/**/*.mjs"]`），先修这 4 处 | 0.5d |
 
+**第 3 批落地记录（2026-11-27）**
+
+| 项 | 落地产物 | 实测 |
+| --- | --- | --- |
+| 依赖/lockfile 断言 | 新增 `scripts/check-deps.mjs`（6 类断言，零新依赖），挂进 `pnpm check` 的 `deps:check` | ✔ 正向通过；反向注入 `some-undeclared-lib` 与给包内 lockfile 追加一行都能被拦下（都已验证并回滚） |
+| minimal 进 CI | 新增 `scripts/check-minimal.mjs`：生成最小产物后做 5 类静态断言（该删的真删、该改的真改、无悬空引用、无仓库专属文件、后端文档进了产物） | ✔ 首次跑就抓到两个真 bug（见下方"顺带修掉"） |
+| 顺带修掉的真 bug | ① `ALWAYS_EXCLUDE` 漏 `scripts/check-products.mjs`，产物里留着一个引用不存在脚本的 `products:check` 命令；② 新增 `e2e/layout-menu-context.spec.ts` 没进 minimal 的 `remove`，产物带着一条依赖后端菜单树的用例 | ✔ 修法是 `ALWAYS_EXCLUDE` 补两项 + manifest 加 `removeScripts`（新增的"删指定 script"指令，与 `scripts` 合并分开，避免子层脚本被父层抹掉） |
+| oxc 版本锁定 | `oxlint` / `oxfmt` 从 `^` 改为精确版本（`1.68.0` / `0.53.0`），`check-deps.mjs` 断言"必须是精确版本" | ✔ 报出 `oxc 各版本间规则集不兼容，浮动会让 lint/fmt 对不上`；`pnpm-lock.yaml` 同步后 `--frozen-lockfile` 可用 |
+| CI 三改 | ① 抽 `.github/actions/setup-node/action.yml`（`node-version-file: .node-version` + `cache: pnpm`），两个 workflow 复用；② 新增 `.node-version`（22.21.1）；③ products 矩阵新增 `minimal` job 与 `products-ok` 聚合 job（`if: always()` + `contains(join(needs.*.result, ','), 'failure')`） | ✔ 三个 YAML 均通过解析校验；分支保护从此只需勾 `products-ok` 一个必需检查 |
+
+**第 3 批验收**：`pnpm check` EXIT=0（`Found 0 warnings and 0 errors`、18 文件 127 用例、`deps:check` 通过）、`pnpm build` ✅、`bundle:check` **553.4 / 576 KiB**、`minimal:check` ✅、`check-products.mjs --ui shadcn` ✅（六库全量在 CI 跑）。
+
+**未做（保留在第 4 批）**：`oxlint-tsgolint` 与 14 条 type-aware 规则分批转正、`scripts/*.mjs` 的 checkJs、运行时配置文件名 hash 化。
+
 ### P3 低优先（记录，暂不做）
 
 | 项 | vben 提交 | 现状 | 判断 |
@@ -211,7 +225,7 @@
 | --- | --- | --- | --- |
 | **第 1 批（用户可见，1d）** | P0-1 五库主题响应 + P0-2 `--font-size-base` | 0.5d 改 + 0.5d 六产物回归 | ✅ **2026-11-26 完成**：`pnpm check` 0 warning/0 error（17 文件 111 用例）、`bundle:check` 553.0/576 KiB、`check-products.mjs --e2e` 六库全绿；naive/tdesign 的成套刻度变量问题一并修掉 |
 | **第 2 批（布局/路由正确性，2d）** | P0-3 父子同 path + P0-4 菜单外页面 + P1-1 loading + P1-2 redirect 环 | 2d | ✅ **2026-11-27 完成**：`pnpm check` 0 warning/0 error（18 文件 127 用例）、`bundle:check` 553.4/576 KiB、e2e **45 passed / 0 failed / 22 skipped**、`check-products.mjs` 六库全绿；新增 `tests/components/layout-menu.spec.ts`（14 用例）与 `e2e/layout-menu-context.spec.ts`（2 用例，已用"回退即红"反证） |
-| **第 3 批（工程安全网，1.5d）** | `check-deps.mjs` + minimal 进 CI + `.node-version`/`ci-ok`/setup action | 1.5d | 待做 |
+| **第 3 批（工程安全网，1.5d）** | `check-deps.mjs` + minimal 进 CI + `.node-version`/`ci-ok`/setup action | 1.5d | ✅ **2026-11-27 完成**：新增 `check-deps.mjs`（6 类断言）与 `check-minimal.mjs`（5 类静态断言）并挂进 `check`/`release:check`；首次跑抓出 2 个真 bug（漏排除 `check-products.mjs`、新 e2e 未剪枝）；oxc 锁精确版本；抽 composite setup action + `.node-version` + `products-ok` 聚合 job。`pnpm check` EXIT=0（18 文件 127 用例）、`bundle:check` 553.4/576、`minimal:check` ✅、`check-products.mjs --ui shadcn` ✅ |
 | **第 4 批（按需）** | oxc 版本锁定（0.5h）→ tsgolint 分批开（1–2d）；`scripts` checkJs（0.5d）；运行时配置 hash 化（2h）；P1-3 KeepAlive 驱逐（0.5–1d）；P3 各项 | 按取 | 待做 |
 
 每批结束跑 `pnpm check` + `node scripts/check-products.mjs --e2e`（六产物），确保不回归。

@@ -40,17 +40,45 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Set up pnpm
-        uses: pnpm/action-setup@v4
-
       - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-
-      - name: Install template dependencies
-        run: pnpm install --frozen-lockfile
+        uses: ./.github/actions/setup-node
 
       - name: Check generated product (${{ matrix.ui }})
         run: node scripts/check-products.mjs --ui ${{ matrix.ui }} --e2e
+
+  # templates/minimal 是六种产物的基线层（30 条 remove + 8 条 replacements），
+  # 却不在上面的矩阵里——它没有 UI 库依赖，走的是静态断言而不是装依赖。
+  minimal:
+    name: minimal baseline
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: ./.github/actions/setup-node
+
+      - name: Check minimal template layer
+        run: pnpm run minimal:check
+
+  # 聚合门禁：分支保护只需要勾 `products-ok` 一个必需检查，
+  # 新增/删除矩阵项时不必回头改仓库设置。
+  products-ok:
+    name: products-ok
+    needs:
+      - products
+      - minimal
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Assert every product passed
+        run: |
+          result='${{ contains(join(needs.*.result, ','), 'failure') }}'
+          if [ "$result" = 'true' ]; then
+            echo "至少一个产物门禁失败"
+            exit 1
+          fi
+          echo "全部产物门禁通过"
