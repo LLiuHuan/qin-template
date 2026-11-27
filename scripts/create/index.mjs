@@ -63,7 +63,7 @@ async function listSupportedUi() {
       supported.push(entry.name);
     }
   }
-  return supported.toSorted();
+  return supported.toSorted((left, right) => left.localeCompare(right));
 }
 
 /**
@@ -82,7 +82,7 @@ async function listSupportedApi() {
       supported.push(entry.name);
     }
   }
-  return supported.toSorted();
+  return supported.toSorted((left, right) => left.localeCompare(right));
 }
 
 /** 读取后端语言清单（没有 extends，单层）。 */
@@ -426,12 +426,13 @@ async function mergePackageJson(target, patch) {
   console.log('  ~ 合并 package.json');
 }
 
+/** @param {string} command @param {string[]} args @param {string} cwd */
 function run(command, args, cwd) {
   return new Promise((resolvePromise, rejectPromise) => {
     const child = spawn(command, args, { cwd, stdio: 'inherit' });
     child.on('error', rejectPromise);
     child.on('close', (code) => {
-      if (code === 0) resolvePromise();
+      if (code === 0) resolvePromise(undefined);
       else
         rejectPromise(new Error(`${command} ${args.join(' ')} 退出码 ${code}`));
     });
@@ -442,7 +443,13 @@ function run(command, args, cwd) {
 const DEFAULT_TEMPLATE_URL = 'https://github.com/LLiuHuan/qin-template.git';
 const METADATA_FILE = '.qin-template.json';
 
-/** 与 git 交互：默认失败即抛错，`allowFailure` 时返回结果给调用方判断。 */
+/**
+ * 与 git 交互：默认失败即抛错，`allowFailure` 时返回结果给调用方判断。
+ *
+ * @param {string[]} args git 子命令参数
+ * @param {string} cwd 运行目录
+ * @param {{ allowFailure?: boolean, env?: NodeJS.ProcessEnv }} [options]
+ */
 function gitRun(args, cwd, { allowFailure = false, env } = {}) {
   return new Promise((resolvePromise, rejectPromise) => {
     const child = spawn('git', args, {
@@ -998,13 +1005,14 @@ async function main() {
 
   if (options.install) {
     console.log(`\n安装依赖（${options.pm} install）…`);
+    /** @type {{ command: string, args: string[] }} */
     const installCommand =
       options.pm === 'pnpm'
-        ? ['pnpm', ['install']]
+        ? { args: ['install'], command: 'pnpm' }
         : options.pm === 'yarn'
-          ? ['yarn', []]
-          : ['npm', ['install']];
-    await run(installCommand[0], installCommand[1], target);
+          ? { args: [], command: 'yarn' }
+          : { args: ['install'], command: 'npm' };
+    await run(installCommand.command, installCommand.args, target);
 
     const addedDependencies = Object.entries(injectedDependencies).map(
       ([depName, depVersion]) => `${depName}@${depVersion}`,

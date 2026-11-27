@@ -359,14 +359,18 @@ export default defineConfig({
     'vitest/prefer-lowercase-title': 'error',
     'vitest/require-mock-type-parameters': 'off',
 
+    // 以下 9 条需要类型信息（`oxlint --type-aware` + oxlint-tsgolint）。
+    // 只启用"少量违规、能真的抓出 bug、修复不引入风格争论"的子集；
+    // no-unsafe-type-assertion（47 处）等噪声大的规则保持关闭，原因见
+    // docs/vben-comparison-2026-11-26.md 的第 4 批记录。
     'typescript/ban-ts-comment': 'error',
-    'typescript/await-thenable': 'off',
-    'typescript/no-base-to-string': 'off',
+    'typescript/await-thenable': 'error',
+    'typescript/no-base-to-string': 'error',
     'typescript/no-duplicate-type-constituents': 'off',
     'typescript/no-floating-promises': 'off',
-    'typescript/no-misused-spread': 'off',
+    'typescript/no-misused-spread': 'error',
     'typescript/no-non-null-assertion': 'error',
-    'typescript/no-redundant-type-constituents': 'off',
+    'typescript/no-redundant-type-constituents': 'error',
     'typescript/no-unnecessary-boolean-literal-compare': 'off',
     'typescript/no-unnecessary-type-assertion': 'off',
     'typescript/no-unnecessary-type-arguments': 'off',
@@ -374,9 +378,9 @@ export default defineConfig({
     'typescript/no-unsafe-enum-comparison': 'off',
     'typescript/no-unsafe-type-assertion': 'off',
     'typescript/no-var-requires': 'error',
-    'typescript/restrict-template-expressions': 'off',
+    'typescript/restrict-template-expressions': 'error',
     'typescript/triple-slash-reference': 'error',
-    'typescript/unbound-method': 'off',
+    'typescript/unbound-method': 'error',
 
     'unicorn/consistent-function-scoping': 'off',
     'unicorn/no-process-exit': 'error',

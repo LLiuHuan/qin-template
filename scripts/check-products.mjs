@@ -34,7 +34,7 @@ async function listLibraries() {
       libraries.push(entry.name);
     }
   }
-  return libraries.toSorted();
+  return libraries.toSorted((left, right) => left.localeCompare(right));
 }
 
 function parseArguments(argv) {
@@ -107,6 +107,7 @@ async function checkOne(library, index, options) {
   );
   if (!generated) return false;
 
+  /** @type {[string, string[]][]} */
   const steps = [
     ['typecheck', ['run', 'typecheck']],
     ['build', ['run', 'build']],
