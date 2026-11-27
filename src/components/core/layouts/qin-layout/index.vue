@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
+import { storeToRefs } from 'pinia';
 import { RouterView, useRoute } from 'vue-router';
 
 import type { QinLayoutEmits, QinLayoutProps } from './types';
@@ -15,6 +16,7 @@ import {
   ThemeModeOptions,
   TransitionDefaults,
 } from '@/utils/preference';
+import { useTabbarStore } from '@/store/modules/tabbar';
 import { QinContent } from '../qin-content';
 import { QinFooter } from '../qin-footer';
 import { QinHeader } from '../qin-header';
@@ -27,6 +29,7 @@ import LayoutMenu from '../components/layout-menu.vue';
 import LayoutMobileDrawer from '../components/layout-mobile-drawer.vue';
 import LayoutRail from '../components/layout-rail.vue';
 import LayoutTabbar from '../components/layout-tabbar.vue';
+import { useContentCache } from '../hooks/use-content-cache';
 import { useLayoutNavigation } from '../hooks/use-layout-navigation';
 import { useLayoutScroll } from '../hooks/use-layout-scroll';
 import { useLayoutMode } from '../hooks/use-layout-mode';
@@ -111,8 +114,16 @@ const contentMaximized = ref(false);
 const mobileMenuWidth = computed(() =>
   Math.min(Math.max(props.sidebarWidth + 64, 300), 360),
 );
-/** 每个路由独立维护刷新版本，刷新当前页不会让其他缓存页失效。 */
-const contentRefreshKeys = ref<Record<string, number>>({});
+const tabbarStore = useTabbarStore();
+const { tabs } = storeToRefs(tabbarStore);
+/**
+ * 页面缓存的键状态：关闭页签会让该地址的代次递增，重新打开时拿到新实例；
+ * 刷新当前页只递增该地址的刷新版本，不影响其他缓存页。
+ */
+const openTabPaths = computed(() => tabs.value.map((tab) => tab.key));
+const { cacheKeyFor, refresh: refreshContent } = useContentCache({
+  openPaths: openTabPaths,
+});
 const {
   currentLayout,
   hasRail,
@@ -203,9 +214,7 @@ const {
 const visibleHeaderHeight = computed(() =>
   showHeader.value && !headerHidden.value ? props.headerHeight : 0,
 );
-const currentContentKey = computed(
-  () => `${route.fullPath}:${contentRefreshKeys.value[route.fullPath] ?? 0}`,
-);
+const currentContentKey = computed(() => cacheKeyFor(route.fullPath));
 
 watch(currentLayout, () => {
   resetTransientNavigation();
@@ -219,8 +228,7 @@ watch(
 );
 async function refreshCurrentContent() {
   if (!(await confirmPageLeave([route.fullPath]))) return;
-  contentRefreshKeys.value[route.fullPath] =
-    (contentRefreshKeys.value[route.fullPath] ?? 0) + 1;
+  refreshContent(route.fullPath);
 }
 </script>
 

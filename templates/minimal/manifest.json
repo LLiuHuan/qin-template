@@ -31,6 +31,7 @@
     "src/views/auth/register",
     "src/views/auth/forgot-password",
     "e2e/account-profile.spec.ts",
+    "e2e/content-cache.spec.ts",
     "e2e/layout-menu-context.spec.ts"
   ],
   "packageJsonPatch": {
