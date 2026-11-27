@@ -165,17 +165,17 @@
 
 **第 4 批验收（含收尾两项）**：`pnpm check` EXIT=0（19 文件 **137** 用例）、`pnpm build` ✅、`bundle:check` **553.6 / 576 KiB**、全量 e2e **46 passed / 22 skipped / 0 failed**（59.6s）、`minimal:check` ✅。
 
-**第 4 批已全部完成**。P3 低优先项（ICP 备案、`dvh` 回退、`hideInMenu` 语义、顶栏按钮位置、小部件拖拽排序）仍按原判断保留不做。
+**第 4 批已全部完成**。P3 低优先项经用户确认后逐条处理：四条已修（2026-11-28），级联层不做完整方案但修掉了唯一真冲突，`dvh` 回退经查证不需要。ICP 备案、`hideInMenu` 语义、顶栏按钮位置、小部件拖拽排序仍保留不做。
 
-### P3 低优先（记录，暂不做）
+### P3 低优先（2026-11-28 已处理完四条）
 
 | 项 | vben 提交 | 现状 | 判断 |
 | --- | --- | --- | --- |
-| 面包屑不支持 `activePath` 层级 | `af3d5f0e6` (#8346) | `layout-breadcrumb.vue:53` 只用 `route.matched`（`use-layout-navigation.ts:72` 虽读 `meta.activePath` 但只用于菜单高亮） | 详情页 `activePath` 指回列表页时面包屑不跟随；opt-in hook，0.5d |
-| 布局 `dvh` 无回退 | `522a83b2f` | `qin-layout/index.vue:232/265/292/415` 全用 `dvh`，`src/style.css` 无 `@supports` | 仅需支持 iOS<15.4 时做，0.25d |
-| 最大化无 Escape 还原 | `3b479fbe8`（机制不同） | `qin-layout/index.vue` 内容列最大化后唯一还原是同一按钮；`showMaximize` 可在设置里关掉 | 低优先，0.25d |
-| 级联层缺失 | `099d612a2` (#8519) | `src/style.css:1-5` 无 `@layer` 顺序声明；产物整包无层引入库 CSS | **不做完整方案**。实测 70 处"库组件 + class"（element 22、naive 48、antd/antdv-next/tdesign 0）只有 **1 处真冲突**：`templates/element/files/src/views/dashboard/index.vue:226` 的 `justify-start/py-3/h-auto` 被 `.el-button{justify-content:center;padding:8px 15px;height:32px}` 压掉（注意 `<ElButton class="w-full">` **不是**冲突例，`.el-button` 不含 `width`）。改法：外层 div 承载布局，或换外壳 `Button`；再加一条"库组件上只写库未声明的属性类"的约定，0.25d |
-| `clearLegacyApplicationStorage` 可能误删 | — | `src/utils/storage/storage.ts:315-338` 会删**无前缀**的 `/^\d+(?:\.\d+)*-(?:settingStore\|tabbarStore)$/u` 键 | 同域多应用时可能误删，低风险；加一条"仅当 key 属于本应用 origin 清单"判断，0.25d |
+| 面包屑不支持 `activePath` 层级 | `af3d5f0e6` (#8346) | `layout-breadcrumb.vue:53` 只用 `route.matched`（`use-layout-navigation.ts:72` 虽读 `meta.activePath` 但只用于菜单高亮） | ✔ **已修**：新增 `hooks/use-breadcrumb-routes.ts` 的 `resolveBreadcrumbMatches`，`RouteMeta.breadcrumbUseActivePath` 开关 + `activePath` 时用目标路由层级做前缀再接当前层级（按 `name ?? 对象` 去重，父子同 path 的 index 子路由都保留）；`normalizeBackendMeta` 的 `booleanFields` 同步加该字段。单测 6 条（`tests/components/use-breadcrumb-routes.spec.ts`）。默认关闭，不影响现有页面 |
+| 布局 `dvh` 无回退 | `522a83b2f` | `qin-layout/index.vue` 240/273/300/423、`layouts/auth/index.vue` 多处用 `dvh`，`src/style.css` 无 `@supports` | **不做**，理由已核实：Vite 8 默认构建目标 `baseline-widely-available` = `chrome111/edge111/firefox114/safari16.4/ios16.4`（`node_modules/vite/dist/node/chunks/logger.js:175-181`）；`dvh` 自 iOS 15.4 / Safari 15.4 起支持，**已落在最低目标内**，`@supports` 回退收益为零 |
+| 最大化无 Escape 还原 | `3b479fbe8`（机制不同） | `qin-layout/index.vue` 内容列最大化后唯一还原是同一按钮 | ✔ **已修**：新增 `hooks/use-maximize-escape.ts`（判定逻辑抽成纯函数 `shouldConsumeMaximizeEscape` / `isEscapeOwnedByOverlay`，便于 node 环境单测），`qin-layout` 里 `enabled: computed(() => contentMaximized.value)`。弹窗/抽屉自己处理 Esc 的白名单（reka `[data-slot="dialog-content"][data-state="open"]`、naive `.n-modal`/`.n-drawer`、antd `.ant-modal-root`、element `.el-overlay.is-message-box`、tdesign `.t-dialog__ctx`）直接放行。单测 6 条 + e2e 1 条（`e2e/layout-maximize-escape.spec.ts`）。**踩坑**：第一版按"焦点是否在最大化区域内"过滤，e2e 实测 `Expected: 0 / Received: 1`（导航后焦点落在 `body`）→ 去掉区域判断 |
+| 级联层缺失 | `099d612a2` (#8519) | `src/style.css:1-5` 无 `@layer` 顺序声明；产物整包无层引入库 CSS | **不做完整方案**（每产物只装一套库，前提不成立）。实测 70 处"库组件 + class"（element 22、naive 48、antd/antdv-next/tdesign 0）只有 **1 处真冲突**：`templates/element/files/src/views/dashboard/index.vue` 快捷入口的 `justify-start/py-3/h-auto` 被 `.el-button{justify-content:center;padding:8px 15px;height:32px}` 压掉（`<ElButton class="w-full">` **不是**冲突例，`.el-button` 不含 `width`）。✔ 已改用 `.quick-action` 语义类 + `<style scoped>`（scoped 属性选择器优先级高于 `.el-button`，不用 `!important`），并加注释说明"不要给 ElButton 叠布局工具类" |
+| `clearLegacyApplicationStorage` 可能误删 | — | `src/utils/storage/storage.ts` 会删**无前缀**的 `/^\d+(?:\.\d+)*-(?:settingStore\|tabbarStore)$/u` 键，且 `legacyKeys` 里有通用名 `'setting'` | ✔ **已修**：删掉泛名 `'setting'`（只留 `qin-` 前缀的两个自研键），sessionStorage 改为先删 `\`${storagePrefix}lock-screen\``、再当 `storagePrefix !== 'qin-admin:'` 时清旧硬编码键。docblock 写明"通用名不能碰，同域其它系统也可能用同名键；残留旧键不会被读取" |
 
 ---
 
@@ -250,7 +250,7 @@
 | **第 1 批（用户可见，1d）** | P0-1 五库主题响应 + P0-2 `--font-size-base` | 0.5d 改 + 0.5d 六产物回归 | ✅ **2026-11-26 完成**：`pnpm check` 0 warning/0 error（17 文件 111 用例）、`bundle:check` 553.0/576 KiB、`check-products.mjs --e2e` 六库全绿；naive/tdesign 的成套刻度变量问题一并修掉 |
 | **第 2 批（布局/路由正确性，2d）** | P0-3 父子同 path + P0-4 菜单外页面 + P1-1 loading + P1-2 redirect 环 | 2d | ✅ **2026-11-27 完成**：`pnpm check` 0 warning/0 error（18 文件 127 用例）、`bundle:check` 553.4/576 KiB、e2e **45 passed / 0 failed / 22 skipped**、`check-products.mjs` 六库全绿；新增 `tests/components/layout-menu.spec.ts`（14 用例）与 `e2e/layout-menu-context.spec.ts`（2 用例，已用"回退即红"反证） |
 | **第 3 批（工程安全网，1.5d）** | `check-deps.mjs` + minimal 进 CI + `.node-version`/`ci-ok`/setup action | 1.5d | ✅ **2026-11-27 完成**：新增 `check-deps.mjs`（6 类断言）与 `check-minimal.mjs`（5 类静态断言）并挂进 `check`/`release:check`；首次跑抓出 2 个真 bug（漏排除 `check-products.mjs`、新 e2e 未剪枝）；oxc 锁精确版本；抽 composite setup action + `.node-version` + `products-ok` 聚合 job。`pnpm check` EXIT=0（18 文件 127 用例）、`bundle:check` 553.4/576、`minimal:check` ✅、`check-products.mjs --ui shadcn` ✅ |
-| **第 4 批（按需）** | oxc 版本锁定（0.5h）→ tsgolint 分批开（1–2d）；`scripts` checkJs（0.5d）；运行时配置 hash 化（2h）；P1-3 KeepAlive 驱逐（0.5–1d）；P3 各项 | 按取 | ✅ 全部完成（2026-11-27）：tsgolint 9 条转正 + scripts checkJs + hash 化 + P1-3 缓存代次驱逐；P3 仍按原判断不做 |
+| **第 4 批（按需）** | oxc 版本锁定（0.5h）→ tsgolint 分批开（1–2d）；`scripts` checkJs（0.5d）；运行时配置 hash 化（2h）；P1-3 KeepAlive 驱逐（0.5–1d）；P3 各项 | 按取 | ✅ 全部完成（2026-11-27 / 28）：tsgolint 9 条转正 + scripts checkJs + hash 化 + P1-3 缓存代次驱逐；P3 四条已修（面包屑 `activePath`、最大化 Esc、element 工具类冲突、存储清理收窄），`dvh` 回退查证后不做 |
 
 每批结束跑 `pnpm check` + `node scripts/check-products.mjs --e2e`（六产物），确保不回归。
 

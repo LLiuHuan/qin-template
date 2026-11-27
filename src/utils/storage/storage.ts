@@ -312,10 +312,16 @@ export const sessionStg = createStorage<SessionStorageSchema>(
   true,
 );
 
-/** 清理旧版未纳入命名空间的已知缓存。 */
+/**
+ * 清理旧版未纳入命名空间的已知缓存。
+ *
+ * 只删"写得够具体、能确认是本应用的"键：带 `qin-` 品牌前缀的、以及早期版本
+ * 用 `{版本}-settingStore` 形式生成的（`storagePrefix` 为空时代的产物）。
+ * 像 `setting` 这种通用名不能碰——同域的其它系统也可能用同名键，删掉就是替
+ * 别人清缓存。残留的旧键不会被任何逻辑读取，留着只是几个 KB。
+ */
 function clearLegacyApplicationStorage(): void {
   const legacyKeys = [
-    'setting',
     'qin-content-directional-padding-v1',
     'qin-sidebar-hover-popup-v1',
   ];
@@ -333,7 +339,11 @@ function clearLegacyApplicationStorage(): void {
     }
   }
   if (sessionStorage) {
-    removeStorageValue(sessionStorage, 'qin-admin:lock-screen');
+    removeStorageValue(sessionStorage, `${storagePrefix}lock-screen`);
+    // 早期版本把锁屏状态写死在默认前缀下，改名前留下的键也要清。
+    if (storagePrefix !== 'qin-admin:') {
+      removeStorageValue(sessionStorage, 'qin-admin:lock-screen');
+    }
   }
 }
 

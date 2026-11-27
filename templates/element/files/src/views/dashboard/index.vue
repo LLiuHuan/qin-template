@@ -220,21 +220,28 @@ function go(path: string): void {
             {{ $t('dashboard.quickStart.description') }}
           </p>
           <div class="mt-4 grid gap-3 sm:grid-cols-2">
+            <!--
+              快捷入口是"卡片式按钮"，不是普通按钮：用 Element 的 type="default"
+              加自定义内容，外观由本块的 class 决定。不要给 ElButton 叠
+              justify-start / py-3 这类工具类，它会覆盖组件自带的
+              justify-content / padding / height，属于与库样式打架。
+            -->
             <ElButton
               v-for="action in quickActions"
               :key="action.key"
-              class="h-auto w-full justify-start py-3"
+              class="quick-action"
+              type="default"
               @click="go(action.path)"
             >
-              <template #icon>
+              <div class="quick-action__body">
                 <QinIcon class="size-4" :icon="action.icon" />
-              </template>
-              <span class="flex flex-col items-start gap-0.5">
-                <span class="text-sm font-semibold">{{ action.label }}</span>
-                <span class="text-muted-foreground text-xs">
-                  {{ action.description }}
+                <span class="quick-action__text">
+                  <span class="quick-action__label">{{ action.label }}</span>
+                  <span class="quick-action__desc">
+                    {{ action.description }}
+                  </span>
                 </span>
-              </span>
+              </div>
             </ElButton>
           </div>
         </ElCard>
@@ -272,3 +279,42 @@ function go(path: string): void {
     </ElRow>
   </section>
 </template>
+
+<style scoped>
+/*
+  卡片式快捷入口。这里写的是"本页自己的外观"，靠 scoped 属性选择器拿到比
+  `.el-button` 更高的优先级，而不是用 `!important` 去硬压库样式。
+*/
+.quick-action {
+  width: 100%;
+  height: auto;
+  padding: 12px;
+  justify-content: flex-start;
+  text-align: left;
+  white-space: normal;
+}
+
+.quick-action__body {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.quick-action__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.quick-action__label {
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.25rem;
+}
+
+.quick-action__desc {
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+</style>
