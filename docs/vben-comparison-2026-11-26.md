@@ -1,0 +1,228 @@
+# 与 vben 近半年更新的对比（2026-11-26）
+
+对比基线：vben `v5.7.0`（`63a38dce4`，2026-05-21）→ `origin/main` `bf512713d`（2026-11-25），共 **332 个提交**（fix 144 / feat 48 / chore 30 / docs 20 / refactor 15 / 其余为 test/build/style/perf/ci/merge）。
+
+方法：按目录热度（`packages/@core/ui-kit` 573 次、`packages/effects/layouts` 105、`packages/@core/base` 74、`internal/lint-configs` 56）挑出与已复刻区域相交的提交，逐条 `git show` 读 diff，再到本仓取证（读文件 + 跑探针/仿真），最后按「是否命中 / 是否值得做」分类。
+
+> **本版修订**：初稿里有 2 条被 subagent 报为"确认命中"的结论，经仿真复验判定为**误报**（页签拖拽偏移、500 页重试假死），已从"命中"移到 §2.1「误报」并写明反证。另有 2 条（redirect 环、菜单外页面）在验证后**收窄了触发条件**。
+
+---
+
+## 0. 一页结论
+
+| 分类 | 数量 | 说明 |
+| --- | --- | --- |
+| **确认命中（功能/正确性）** | 8 | P0-1 ~ P0-4、P1-1 ~ P1-4 |
+| **确认命中（工程质量）** | 5 | `check-deps.mjs`、minimal 进 CI、oxc 配对、运行时配置 hash、`scripts` 类型检查 |
+| **已等价实现**（vben 修了，我们本来就没这问题） | 18 | 请求刷新竞态、权限初始化竞态、偏好存储、页签 `%XX`、双列宽度等 |
+| **误报**（初判命中，实测不成立） | 2 | 页签拖拽偏移、500 页重试假死 |
+| **不适用**（架构不同，前提不成立） | 13 | 级联层、turbo/workspace、eslint 桥接、双 OS matrix 等 |
+| **未实现但价值低** | 3 | 滚动锁、`dvh` 回退、最大化 Escape 还原 |
+
+**最值得先做的两条**（都是 5 个产物共有的"用户改了不生效"）——**均已修复，见各自小节「状态」行**：
+
+1. ✅ **改主色/圆角后库组件颜色不变** —— 5 个产物的 `App.vue` 里，主题适配层只依赖 `isDark`；改主色后要切一次明暗才"顺带"刷新。改 10~20 行。
+2. ✅ **字号设置对库完全无效** —— `--font-size-base` 全仓从未定义，`src/theme/tokens.ts:84` 永远取 fallback `14`，而外壳根字号默认 16px。改 2 行（另外发现 naive/tdesign 的字号是**成套刻度变量**，只改一个基准不生效，已一并修）。
+
+---
+
+## 1. 确认命中（按优先级）
+
+### P0-1 五套产物的主题适配层不响应主色/圆角/字号
+
+| 项 | 内容 |
+| --- | --- |
+| vben 对应提交 | `50f4ede30` `fix(@vben/preferences): 同步插入样式标签` (#8420) |
+| 关系 | **同一症状，不同根因**。vben 是重复 `<style>` 标签导致读到旧值；我们是**依赖收集不足**导致根本不重算 |
+| 我方机制 | 全仓无 `updateCSSVariables`/`createStyleTag`/`createElement('style')`（一律 `root.style.setProperty`，天然同步幂等）。主色写入点两个：`src/components/core/layouts/qin-setting/components/appearance-settings.vue:161/191-196/198-205` → `src/store/modules/setting.ts:236-247` 的 watch → `:312-332 applyStaticAppearance()`（只写 `--primary`/`--sidebar-primary`/`--ring`/`--radius`/`root.style.fontSize`） |
+| 缺陷 | 5 个产物的 `App.vue` 里主题适配层**只订阅 `isDark`**：<br>• `templates/element/files/src/App.vue:29` setup 顶层**只调一次** `applyElementTheme()`（`src/theme/element.ts:49`），无 watch<br>• `templates/tdesign/files/src/App.vue:29-40` 只 `watch(isDark)`<br>• `templates/{naive,antd,antdv-next}/files/src/App.vue` 的 `themeOverrides`/`themeConfig` 是 `computed`，但只读 `isDark`（`src/theme/naive.ts:30` 的 `void toValue(isDark)` 是**唯一**依赖）<br>→ `--primary` 变了但 computed 不失效，`readDesignTokens()` 不会重跑 |
+| 现象 | 设置面板改主色 → 外壳（Tailwind token）立刻变色，库组件（element/naive/antd/tdesign）保持旧色；**切一次明暗才生效**，刷新也生效（但没人想刷新） |
+| 改法 | element：`watch(() => [prefs.theme.primaryColor, prefs.theme.radius, prefs.theme.fontSize, isDark.value], applyElementTheme, { immediate: true, flush: 'post' })`；tdesign：watch 源补 `primaryColor/radius/fontSize`；naive/antd/antdv-next：computed 里显式读 `prefs.theme.primaryColor`/`radius`/`fontSize` 建立依赖（`void` 或进 token 参数均可） |
+| 成本 | 0.25d（10~20 行 + 6 产物肉眼验证） |
+| **状态（2026-11-26 已修）** | 没有让 `src/theme/*` 反向 import store（`src/theme` 是产物侧模块，仓库自身不装库，不能引入耦合）。改为新增 **`src/theme/appearance.ts`**：`useAppearanceVersion()` 用 `MutationObserver` 观察 `document.documentElement` 的 `class`/`style`，`queueMicrotask` 合并同一次外观变更的多次写入 → 一个"外观变了"的版本号 ref。5 个产物 `App.vue` 改为 `watch([appearance, isDark], …)`（element/tdesign）或 `computed` 里 `void appearance.value`（naive/antd/antdv-next）。**实测**（`/tmp/t1-fs2.mjs`）：改 `--primary: #ff0000` 后 element/naive/tdesign 按钮底色均变 `rgb(255, 0, 0)`；改 `--radius: 1.2rem` 后圆角 8px → 19px。 |
+
+### P0-2 `--font-size-base` 从未定义 → 字号设置对库完全无效
+
+| 项 | 内容 |
+| --- | --- |
+| 证据（一行可证） | `grep -rn -- "--font-size-base" src/ templates/` 只命中 `src/theme/tokens.ts:72`（注释）与 `:84`（读取），**没有任何地方定义**。于是 `readCssVar('--font-size-base', '14')` 永远返回 fallback `14` |
+| 消费点 | `src/theme/antd.ts:24` `fontSize: tokens.fontSize`、`src/theme/element.ts:44` `--el-font-size-base`、`src/theme/naive.ts:39` `common.fontSize`、`src/theme/tdesign.ts:18` `--td-font-size-base` |
+| 症状 | `ThemeDefaults.fontSize = 16`（`src/utils/preference/theme.ts:37`）只经 `root.style.fontSize = '16px'` 影响 **rem 工具类**；库组件拿到的是 14px。即①默认就不一致（外壳 16 / 库 14）；②用户把字号调到 15~22 时库侧毫无变化 |
+| 改法 | `src/style.css` 的 `:root` 加 `--font-size-base: 16px`；`applyStaticAppearance()` 里同步 `root.style.setProperty('--font-size-base', \`${preferences.theme.fontSize}px\`)`；`tokens.ts:84` 保留 fallback 兜底 |
+| 成本 | 0.25d（含 6 产物验证） |
+| **状态（2026-11-26 已修，且发现两个库的刻度问题）** | 变量与写入点已按上述改法落地（`tokens.ts` fallback 也改成 `16`，与外壳默认一致），新增 `tests/utils/theme-tokens.spec.ts` 锁住"库侧兜底 = 外壳默认 16"。**但实测只有 element 立即生效**：<br>• element：`--el-font-size-base` 是单一基准（库内 52 处引用），改 1 个变量即全局生效 ✅<br>• naive：`common` 是**整套固定刻度**（`fontSizeMini/Tiny 12`、`Small/Medium 14`、`Large 15`、`Huge 16`、`borderRadius 3`、`borderRadiusSmall 2`），按钮读 `fontSizeMedium`，只写 `fontSize` 无效 → 已改为以 `tokens.fontSize`/`tokens.radiusPx` 为基准**按比例展开整段刻度**<br>• tdesign：**根本没有 `--td-font-size-base` 这个变量**（库内 0 命中），组件消费 `--td-font-size-body-{large,medium,small}`（49/44/12 处）、`--td-font-size-title-large`（7 处）、`--td-font-size-headline-medium`（1 处），圆角消费 `--td-radius-{small,default,medium,large}`（111/30/17/4 处） → 已改为按比例写这整套变量<br>**修后实测**：默认 16px 基线下 naive 按钮 17.1px / tdesign 18.3px；把 `--font-size-base` 改 20px 后分别变 21.4px / 22.9px（等比跟随，不再是写死的 15/16px）。 |
+
+### P0-3 菜单父子同 path → 子菜单项点击无反应
+
+| 项 | 内容 |
+| --- | --- |
+| vben 提交 | `533e24646` `fix(@vben/layouts): 默认子路由 path 为空时二级菜单不渲染` (#8432) |
+| vben 问题 | `path: ''` 时父子菜单同 path，前序遍历先命中无 `parents` 的父节点 → 二级面板空白 |
+| 我方症状 | **不是空白，是"点不动"**：命中父目录后 `return`，子项点击无任何反应也无报错 |
+| 证据 | `src/utils/router/menu.ts:50-58` `resolveRoutePath` 空子路径返回父路径 → 父子同 path；`src/components/core/layouts/hooks/layout-menu.ts:16-25` `findMenuByPath` 前序遍历、命中即返回（父在前）；`src/components/core/layouts/hooks/use-layout-navigation.ts:196-201`<br>`const menu = findMenuByPath(...)`<br>`if (!menu) return;`<br>`if (menu.children?.length && !activateChild) return;` |
+| 触发条件（已收窄） | 需**后端下发"目录与其首页同 path"**。`src/router/core/access-route-generator.ts:55` 的注释承认这种数据存在，`:79-86` 还会自动补指向自身的 redirect。当前仓库 `src` 全仓无 `path: ''`、且 `/dashboard` 已由后端 v0089 修成 `overview`，所以**现状不复现**；但 backend/mixed 模式接第三方后端时可达 |
+| 改法 | `layout-menu.ts` 新增 `findDeepestMenuByPath()`（命中节点若有同 path 子项则继续下探）；`use-layout-navigation.ts:196,222` 换用它。若判定"同 path"本身是脏数据，另一条路是生成期收敛（已部分做：同 path 子路由会改写为 index 子路由） |
+| 成本 | 0.5d（含单测） |
+| **状态（2026-11-27 已修）** | 最终没有新增 `findDeepestMenuByPath`，而是把 `findMenuByPath` 本身改成**先查子级再查自身**（注释写明"返回最具体的那个节点"），语义更直接、所有调用点一次性受益；`findTopMenuByPath` 保持"返回一级菜单"（`handleTopMenuSelect` 需要它的 `children` 决定第二列）。新增 `tests/components/layout-menu.spec.ts`（14 用例）覆盖父子同地址、深层路径、未命中、排序过滤、上下文解析。**e2e 反证**：`e2e/layout-menu-context.spec.ts` 在回退这两份文件后 2 条全红、恢复后 2 条全绿。 |
+
+### P0-4 菜单外页面 → 双列布局第二列消失 / 显示错误分组
+
+| 项 | 内容 |
+| --- | --- | --- | --- |
+| vben 提交 | `ddc2bdd14` `fix(@vben/layouts): keep the side menu on pages outside the menu tree` (#8486) |
+| 我方症状（分布局不同） | `header-mixed`（`MixTopLeftDual`）：第二列**整体不渲染**；`left-dual`（`LeftDual`）：渲染**第一个一级菜单**的子级（错误分组） |
+| 证据 | `/account/profile` 真实存在但不进菜单树（`src/router/routes/static.ts:22-31` `isHide: true`；`src/utils/router/menu.ts:14` 转换前 `.filter(route => !route.meta?.isHide)`）<br>→ `use-layout-navigation.ts:352-359` watch 里**无条件回落**：`activeTopMenuPath.value = topMenu?.path ?? resolvedMenus.value[0]?.path ?? ''`<br>→ `:74-77` `currentTopMenu` 用 `activeTopMenuPath |  | resolvedMenus[0]?.path`兜底 → 命中第一个一级菜单<br>→`:122-124`header-mixed 的`sidebarMenus = currentRailMenu?.children ?? []`；`:83-85` `currentRailMenu`由`activeRailMenuPath`（`:369`置`railMenu?.path ?? ''`）查找，空串找不到 → `[]`<br>→ `:129-135` `shouldRenderSidebar = hasSidebar && (mobile \|\| (!isMixedNav && !hasRail) \|\| sidebarMenus.length > 0)`。header-mixed 下 `isMixedNav=false`、`hasRail=true`（`use-layout-mode.ts:47-49`），只剩 `sidebarMenus.length > 0` → **false** |
+| 附带 | 我们**完全没有** `hideInMenu` 语义（`grep -rn hideInMenu src/` = 0；`src/typings/router.d.ts` 只有 `hideChildrenInMenu`），所以"不在菜单里但可访问"的页面只能靠 `isHide`，而 `isHide` 同时把它从菜单树里剔除 |
+| 改法 | `:358` 改 `if (topMenu) activeTopMenuPath.value = topMenu.path;`（否则保留上一次，`:352` 已有 `lastActiveMenuByTop` 可复用）；`:369` 同样 `if (!railMenu) return;`；`restoreActiveMenuContext():176-190` 去掉 `?? resolvedMenus[0]?.path` 兜底 |
+| 成本 | 0.5d（含 e2e：在 `/account/profile` 下断言侧栏仍在） |
+| **状态（2026-11-27 已修）** | 把这段判断从 hook 里抽成纯函数 `resolveActiveMenuContext(menus, activePath, currentTopPath, currentRailPath, useRail)` 放进 `layout-menu.ts`（可单测），规则：命中就更新、未命中**保留上一次**、只有上次的分组已不存在（权限变化导致菜单重建）才回落到第一个。hook 的 watch 与 `restoreActiveMenuContext` 统一走它。**e2e**：`布局菜单上下文 e2e` 的「双列布局下打开菜单外页面，第二列仍保留上一分组」修复前失败、修复后通过。 |
+
+### P1-1 路由 loading 缺最短展示 + 不跳过已加载页
+
+| 项 | 内容 |
+| --- | --- |
+| vben 提交 | `384ab7000` `fix: 延迟显示路由 loading` (#8325)：`SHOW_DELAY=200` + `MIN_SHOW_TIME=500` + `navSeq` 防陈旧定时器 + `to.meta.loaded`/iframe 跳过 |
+| 我方命中 | **部分**：有延迟，缺最短展示与已加载跳过 |
+| 证据 | `src/components/core/layouts/components/layout-content-view.vue:39-61` 仅 `setTimeout(..., 120)`，`!pending` 立即 `showLoading=false`（无最短展示）；`src/router/core/navigation-state.ts:8-17` 只有布尔、无序列号；`src/router/guards/before-each.ts:27-29` 虽算出 `to.meta.loaded = hasLoadedPath(to.path)`，紧接着仍**无条件** `startNavigationLoading()` |
+| 症状 | 慢页面遮罩可能只闪 100~300ms（闪烁感）；缓存命中的页面也会走一遍 120ms 延迟遮罩 |
+| 改法 | `navigation-state.ts` 内实现 `navSeq`/`startTime`/200-500ms 窗口；`before-each.ts:29` 改 `if (!to.meta.loaded && preferences.transition.loading)` |
+| 成本 | 0.5d |
+| **状态（2026-11-27 已修）** | `navigation-state.ts` 增加 `navigationLoadingStartedAt`（只记时间戳，定时器归布局层管，避免状态模块持有 timer）；`layout-content-view.vue` 改为 `LOADING_DELAY = 120` + `LOADING_MIN_VISIBLE = 320`：延迟从"导航开始时刻"算起（慢请求不会二次等待），遮罩一旦出现至少停留 320ms，`onBeforeUnmount` 统一清理两个 timer。`before-each.ts` 改为 `if (!to.meta.loaded && preferences.transition.loading)`，缓存命中的页面不再闪遮罩。 |
+
+### P1-2 redirect 链成环 → 导航抛 `RangeError` 白屏
+
+| 项 | 内容 |
+| --- | --- |
+| 探针复现 | 用 vue-router 5.1.0 + memory history 实跑：`A(redirect:/b)` + `B(redirect:/a)` → `router.push('/a')` 抛 **`RangeError: Maximum call stack size exceeded`**（无 warning）。而 `resolve('/a')` 不抛——所以只有在真实导航时炸，表现为页面白屏 |
+| 我方缺口 | `src/router/core/access-route-generator.ts:67-89` `normalizeRouteRedirects` 只做**一跳**绝对化，`normalizeBackendRedirect`（`:209-223`）只校验格式/协议/`//`/unsafe，**都不检查是否成环** |
+| 触发条件（已收窄） | 需"两个以上目录互相 redirect"（backend/mixed 模式脏数据）。**单条目录 redirect 指向自身是安全的**：我构造了 `Dashboard(path:/dashboard, redirect:/dashboard, children:[{path:''}, {path:'overview'}])`，`push('/dashboard')` 正常落在 `/dashboard`（index 子路由提供了渲染目标）——这正是后端 v0052 脏数据被前端容错后的形态，已实测无害 |
+| 改法 | 生成期做环检测：给 `redirect` 解析结果建图，若存在环则丢弃该 redirect（保留首个可用子路由）并记一条 error；配单测 |
+| 成本 | 0.5d |
+| **状态（2026-11-27 已修）** | 实际改法比"丢弃 redirect"更严格：`access-route-generator.ts` 新增 `assertRedirectChainsAreAcyclic()`，在 `generateAccessibleRoutes()` 的三条返回路径上统一执行，发现环直接 `throw new Error('Redirect cycle detected: A -> B -> A')`，由守卫捕获后落到 `/exception/500`（可重试），而不是白屏 `RangeError`。**自引用不算环**（`redirect === routePath` 交给 index 子路由渲染），与后端 v0052 容错形态一致。单测覆盖"两目录互指抛错"与"目录 redirect 指向自身正常"两条。 |
+
+### P1-3 页签关闭不释放 KeepAlive 缓存 / 刷新计数只增不减
+
+| 项 | 内容 |
+| --- | --- |
+| vben 提交 | `f38b4bd8c` `match tabbar actions by tab key` (#8487)（**页签动作部分我们不命中**——已全按 key 匹配；**缓存驱逐部分命中**） |
+| 证据 | `src/components/core/layouts/components/layout-content-view.vue:97,111` `<KeepAlive v-if="keepAlive" :max="20">`，**无 `:include`** → 关页签不释放缓存，只靠 LRU 20 兜底；`src/components/core/layouts/qin-layout/index.vue:115` `contentRefreshKeys = ref<Record<string, number>>({})`、`:222-223` 只自增、**从不删除** → 长会话下 Map 无限增长 |
+| 影响 | 关闭的页面仍占内存（最多 20 个）；`contentRefreshKeys` 无上界 |
+| 改法 | ① `closeTab` 时 `delete contentRefreshKeys[key]`（该 ref 现在在 `qin-layout/index.vue` 局部，需上提为 `hooks/use-layout-content-refresh.ts` 供两处共用）；② 若要真正按页签驱逐，`:max` 换 `:include="cachedTabKeys"`（需组件名与路由名一致的约定） |
+| 成本 | ① 0.5d；② 1d |
+
+### P1-4 hash 锚点在内部滚动容器里不生效
+
+| 项 | 内容 |
+| --- | --- |
+| vben 提交 | `b9c6d56f7` + `6d5ccc7ac` |
+| 证据 | `src/router/core/scroll-behavior.ts:17-24` 返回 `{ behavior: 'smooth', el: target }`；但 vue-router 5 的 `scrollToPosition` 对 `el` 的处理是 `getElementPosition(el, position)` 后**一律 `window.scrollTo(...)`**（`node_modules/vue-router/dist/devtools-*.js:321-370`，已读源码确认），不会对元素本身 `scrollIntoView`。而我们的页面滚动容器是内部 div（`qin-layout/index.vue:232` `h-dvh overflow-auto`、`:344/:519` `overflow-auto`）→ 锚点滚不动；`hooks/use-layout-scroll.ts:90-98` 每次导航还把 `scrollTop` 复位 |
+| 触发面 | 仅带 `#hash` 的链接（当前页面基本没用） |
+| 改法 | `scroll-behavior` 不返回 `el`，改在 `use-layout-scroll` 的导航 watch 里 `if (hash) target.scrollIntoView()` 否则 `scrollTop = saved ?? 0`。成本 0.5d |
+
+### P2 工程质量五条（来自 cmp-tooling）
+
+| 项 | vben 提交 | 我方现状 | 改法 | 成本 |
+| --- | --- | --- | --- | --- |
+| 注入依赖 + lockfile 副本无断言 | `53b47f8ce`（knip，思想） | 有两次事故记录（`scripts/prepare-package.mjs` docblock、`scripts/create/index.mjs:916-918`）；`scripts/create/pnpm-lock.yaml` 被 `.gitignore:38` 忽略，只在 `prepublishOnly` 才发现过期；`templates/**` 40 处库 import（naive-ui 10、ant-design-vue 9、antdv-next 9、element-plus 8、tdesign-vue-next 10）与 manifest 注入无交叉校验 | 新增 `scripts/check-deps.mjs`（~80 行、零新依赖）：①两份 lockfile 逐字节相同；②templates bare import ⊆ manifest `packageJsonPatch.dependencies`；③manifest 的 `^range` 在根 lockfile 有满足版本。挂进 `check` | 0.5d |
+| `templates/minimal` 完全不进 CI | — | `scripts/check-products.mjs:32` 显式跳过 `'minimal'`，而它是所有产物的 `extends` 基线（30 项 remove + 8 条 replacement + `scripts/upgrade.mjs`） | 给 minimal 加产物生成 + 最小门禁（typecheck + build） | 0.5d |
+| oxc 版本配对 | `0b863783e` | `oxfmt ^0.53.0`/`oxlint ^1.68.0` 各自浮动；`--type-aware` 实测直接崩（`Cannot find module oxlint-tsgolint@7.0.2001`）；`oxlint.config.ts` 14 条 type-aware 规则写死 off | ①0.5h 锁配对 + 清 `node_modules` 残留双版本；②1–2d 装 `oxlint-tsgolint` 分 3–5 批开 14 条 | 0.5h / 1–2d |
+| 运行时配置 hash 化 + CI 三改 | `1d6842fa6` | `vite/plugins/extra-app-config.ts` 100% 是改前形态（`:7 _app.config.js`、`:40` 用 `?v=` query） | `_app-config-{version}-{hash}.js`（1-2h）+ `ci-ok` 聚合 job / 抽 setup action / 加 `.node-version`（1h） | 2.5h |
+| `scripts/*.mjs` 无类型检查 | `26706d65c`（思想） | `tsc --allowJs --checkJs` 实测 4 条真错：`scripts/create/index.mjs(431,52) TS2339: Property 'env' does not exist on type '{ allowFailure?: boolean; }'` + `(592,59)(593,62)(597,7) TS2353`，根因 `gitRun(args, cwd, { allowFailure = false, env } = {})` 的 `env` 没进类型 | 新增 `tsconfig.scripts.json`（`allowJs+checkJs`、`target es2023`、`types ["node"]`、`include ["scripts/**/*.mjs"]`），先修这 4 处 | 0.5d |
+
+### P3 低优先（记录，暂不做）
+
+| 项 | vben 提交 | 现状 | 判断 |
+| --- | --- | --- | --- |
+| 面包屑不支持 `activePath` 层级 | `af3d5f0e6` (#8346) | `layout-breadcrumb.vue:53` 只用 `route.matched`（`use-layout-navigation.ts:72` 虽读 `meta.activePath` 但只用于菜单高亮） | 详情页 `activePath` 指回列表页时面包屑不跟随；opt-in hook，0.5d |
+| 布局 `dvh` 无回退 | `522a83b2f` | `qin-layout/index.vue:232/265/292/415` 全用 `dvh`，`src/style.css` 无 `@supports` | 仅需支持 iOS<15.4 时做，0.25d |
+| 最大化无 Escape 还原 | `3b479fbe8`（机制不同） | `qin-layout/index.vue` 内容列最大化后唯一还原是同一按钮；`showMaximize` 可在设置里关掉 | 低优先，0.25d |
+| 级联层缺失 | `099d612a2` (#8519) | `src/style.css:1-5` 无 `@layer` 顺序声明；产物整包无层引入库 CSS | **不做完整方案**。实测 70 处"库组件 + class"（element 22、naive 48、antd/antdv-next/tdesign 0）只有 **1 处真冲突**：`templates/element/files/src/views/dashboard/index.vue:226` 的 `justify-start/py-3/h-auto` 被 `.el-button{justify-content:center;padding:8px 15px;height:32px}` 压掉（注意 `<ElButton class="w-full">` **不是**冲突例，`.el-button` 不含 `width`）。改法：外层 div 承载布局，或换外壳 `Button`；再加一条"库组件上只写库未声明的属性类"的约定，0.25d |
+| `clearLegacyApplicationStorage` 可能误删 | — | `src/utils/storage/storage.ts:315-338` 会删**无前缀**的 `/^\d+(?:\.\d+)*-(?:settingStore\|tabbarStore)$/u` 键 | 同域多应用时可能误删，低风险；加一条"仅当 key 属于本应用 origin 清单"判断，0.25d |
+
+---
+
+## 2. 已等价实现 / 误报
+
+### 2.1 误报（初判命中，实测不成立）
+
+| 项 | 初判依据 | 反证 |
+| --- | --- | --- |
+| **页签拖拽排序 1 位偏移** | `src/store/modules/tabbar.ts:116-134` `moveTab` 先 `splice(sourceIndex,1)` 再用删除前算出的 `targetIndex` 插入，看起来"向右拖会偏 1" | 仿真 SortableJS 语义（`onEnd` 用 `event.newIndex` 在**旧数组**里取 `targetKey`，随后 `moveTab` 删源再按旧 targetIndex 插入）：5 元素全排列 20 组拖动，**结果与 DOM 顺序 100% 一致**（`/tmp/mvtest2.mjs` "全部一致"）。偏移直觉不成立，因为它恰好抵消了 `newIndex` 的语义（`newIndex` 是目标元素移动后的新下标，而非原下标）。**无需改** |
+| **500 页"重试"复用 in-flight 任务假死** | `src/views/exception/500/index.vue:34-39` 的 `resetAccessCheck()`（`src/store/modules/access.ts:67-72`）不动 `sessionVersion`，而 `access-initializer.ts:36-38` 会复用同版本的 in-flight promise | `access-initializer.ts:81-85` 是 `promise.finally(() => { if (initializationTask?.promise === trackedPromise) initializationTask = undefined; })` —— **`finally` 回调先于外层 await 的 catch 执行**。仿真复验（`/tmp/vr6.cjs`）：进入 fetch reject 的 catch 时 `initializationTask === undefined`，即用户看到 500 页的时刻任务已清空，重试**真的会重新发起**。**无需改**（该 `resetAccessCheck` 不清版本也仍然是安全的，因为任务已被 finally 清掉） |
+
+### 2.2 已等价实现（13 条）
+
+| vben 提交 | vben 问题 | 我方为何不命中 |
+| --- | --- | --- |
+| `53eb0e51a` (#8475) | 刷新 token 排队 + 失败回调拿到空 token 导致二次刷新 | 无队列：`src/utils/request/axios/preset-interceptors.ts:170-184` 用 `refreshPromise` single-flight，失败时**所有**等待者共享同一 rejection |
+| `81d550105` (#8491) | 重放请求未置 `__isRetryRequest` | `preset-interceptors.ts:168-180` 重放前先置标记 |
+| `c4b36d9d0` (#8462) + `eb47a1e69` (#8476) | StateHandler 单句柄被覆盖 → waiter 永挂 | 无该原语；`access-initializer.ts:11-91` 是**按 `sessionVersion` 分代的共享 promise**，版本一变旧 waiter 拿 `false`，永不悬挂 |
+| `9c1c38806` (#8370) | `filterTree` 把过滤结果写回源树 | `access-route-generator.ts:26-49` `filterAccessibleRoutes` 用 `flatMap` 返回新对象，从不写回模块级 `asyncRoutes` |
+| `f00a88129` + `e416de329` | 链式 redirect 拼接错、`:id` 被当字面量 | redirect 是**一跳绝对地址**（`:67-89`），且有 `&& !firstChildPath.startsWith(':')` 防护（`:83`） |
+| `6f0c2cb11` (#8488) | 页签 key 重复 `decodeURIComponent` | key 直接取 `route.fullPath`，tabbar 相关 `decodeURIComponent` = 0 |
+| `8776a4432` (#8500) | 新窗口二次注入 `/#` | 只 `globalThis.open` 绝对外链，站内全走 `router.push` |
+| `0f0653da7` / `71dc5ac59` | 下载文件名从 URL 末段派生、base64 无扩展名 | 只解析 `Content-Disposition`（优先 `filename*=UTF-8''` + `decodeURIComponent`），有 try/catch 兜底（`src/api/core/audit-log.ts:47-59,112-130`） |
+| `cd86de54e` + `769c970e0` + `2d7087602` | 偏好初始化覆盖用户缓存、reset 顺序错 | `setting.ts:144-171` `normalizePreferenceSnapshot` 现值优先；`resetPreferences()`（`:120-122`）纯状态替换，DOM 由 `flush:'sync'` watch 同 tick 刷新 |
+| `7ecacd652` (#8329) | 初始化前读错 key 的缓存 | 读取处与持久化处同用 `generateStorageKey`（`src/utils/storage/storage-config.ts:81-86`，`prefix=q-v` + `version=1.0.0` 构建期注入），`findExistingKey` 只接受三类键 |
+| `0b9ecbb6c` (#8244) | 菜单 badge 被父级 `font-size: inherit !important` 污染 | 标题与 badge 是两个独立 span，badge 自带 `max-w-16 truncate`，无全局 `!important` |
+| `4634655c6` (#8434) | 双列二级面板宽度与占位宽不同源 | `qin-layout/index.vue:448-459` 与 `qin-sidebar/index.vue:118-124` 同由 `dualExtraFloating` 派生；rail 与二级是 flex 兄弟不重叠 |
+| `d27a5b8a0` (#8429) | 取消固定后二级菜单消失 | `use-layout-navigation.ts:296` 起 `toggleExtraFixed` 强制 `dualExtraOpen = true`；`scheduleDualExtraClose` 首行 `if (sidebarExtraFixed) return` |
+| `f1c6ff77f` (#8490) | 按渲染序下标索引原始数组 | 只有一套 `v-for="tab in tabs"`，store 序即渲染序 |
+| `3b479fbe8` (#8514) | 最大化后上下文菜单入口被白名单过滤 | maximize 是 actions 区独立按钮，不属上下文菜单体系 |
+| `bb35b13eb` / `9036bef71` | 页脚/内容尺寸缺 `min-h-0` | 内容 `main` 无 `min-h-0`、内层 `min-h-full`；页脚固定在滚动容器外 |
+| `d3dc081b5`（design 部分） | 路由动画双页面/滚动条 | `src/style.css:625-643` 已有 `.page-route-leave-active{position:absolute}` 与 `:has(> .fade-*)` 溢出修复 |
+| `522a83b2f`（移动端) | 移动端侧栏 hover/`inert` | `qin-sidebar/index.vue:124` `hidden … md:block`；`:139` 已 `:inert="floating && !visible"` |
+
+---
+
+## 3. 不适用（架构不同，前提不成立）
+
+| vben 提交/方向 | 为什么不做 |
+| --- | --- |
+| `099d612a2` + `de78a87f3` 级联层插件 | 解决"多库 CSS 同页共存"。每个产物只装一套库，前提不成立；插件 199 行 + `generateBundle` 注入 + `stripCharset`，实测收益只有 1 个页面的 3 个类（见 P3） |
+| `0a45cb41f` `StyleProvider layer` | 同上；且模板页未用 `AInputNumber` 等宽度受限组件 |
+| `bd888fc77` (#8492) SSE base 前缀 | 走 `client.instance.getUri(axiosConfig)` 复用 axios baseURL，且 SSE 业务零调用 |
+| `61c07936c` (#8442) 字典 store | `src/api/core/dict.ts:144-152` 业务调用点为零；等真接后端字典再做（届时必须带 batchToken 陈旧响应丢弃语义） |
+| `26706d65c` (#8482) 45 个包补 typecheck | 单包无 workspace，`vue-tsc -b` 已等效（`.tmp/*.tsbuildinfo` 存在） |
+| `53b47f8ce` knip 依赖门禁 | 25 个 dependencies 全有真实 import（624 文件扫描）；`templates/**` 40 处库 import 会让 knip 直接报 unlisted。真洞在"注入依赖一致性"，用 `check-deps.mjs` 针对性解决（P2） |
+| `81619b609` / `bf8c3d641` / `244254167` eslint↔oxlint 桥接 | 前提是双 linter 漂移，我们只有 oxlint。**代偿项要记住**：`oxlint.config.ts:414-424` 忽略 `**/*.json`/`**/*.md`/`**/*.svg`/`**/*.yaml`/`**/*.yml`/`src/components/ui/**`，这些路径只有 oxfmt 与 `vue-tsc` 兜底 |
+| `2c1e643ab` nested-ternary 规则迁移 | 未开这条；可借的是"fix 与 check 两路步骤顺序写死"的纪律（现 `fmt:check` 在 `lint` 前，`lint:fix` 只跑 oxlint） |
+| `d8502be98` perfectionist 排序调整 | 无 perfectionist |
+| turbo / catalog / pnpm 11 / `^stub` / `^typecheck` | 单包无 workspace |
+| CI `paths` filter 分片 | vben 自己 13 个 workflow 里 `grep paths:` = 0。对我方更危险——`templates/minimal/**` 一改必须全跑，**漏跑比慢跑贵** |
+| 双 OS matrix / 13 workflow 拆分 / changeset / codeql / stale / publint | 无对应物或成本倒挂 |
+| pre-push 全量 typecheck hook | `products:check` 十分钟级，会被 `--no-verify` 绕开，反而削弱门禁可信度 |
+
+---
+
+## 4. 未实现但价值低（记录）
+
+| 项 | 说明 |
+| --- | --- |
+| 滚动锁（`8c8790265` #8456、`16ebc6779`、`c2a85f4ec`） | 无实现（`grep useScrollLock\|scroll-lock\|scrollbar-gutter` 只命中偏好字段与 UI 原语的 `overflow-hidden` 类）；shadcn Dialog 自带 reka 的锁（锁 body，多弹窗叠加会互相解锁）。vben 锁的是布局滚动容器 + `scrollbar-gutter: stable`，若要做需先统一滚动容器抽象。价值中低 |
+| 布局 `dvh` 回退 | 见 P3 |
+| 最大化 Escape 还原 | 见 P3 |
+
+---
+
+## 5. 建议执行顺序
+
+| 批次 | 内容 | 合计 | 状态 |
+| --- | --- | --- | --- |
+| **第 1 批（用户可见，1d）** | P0-1 五库主题响应 + P0-2 `--font-size-base` | 0.5d 改 + 0.5d 六产物回归 | ✅ **2026-11-26 完成**：`pnpm check` 0 warning/0 error（17 文件 111 用例）、`bundle:check` 553.0/576 KiB、`check-products.mjs --e2e` 六库全绿；naive/tdesign 的成套刻度变量问题一并修掉 |
+| **第 2 批（布局/路由正确性，2d）** | P0-3 父子同 path + P0-4 菜单外页面 + P1-1 loading + P1-2 redirect 环 | 2d | ✅ **2026-11-27 完成**：`pnpm check` 0 warning/0 error（18 文件 127 用例）、`bundle:check` 553.4/576 KiB、e2e **45 passed / 0 failed / 22 skipped**、`check-products.mjs` 六库全绿；新增 `tests/components/layout-menu.spec.ts`（14 用例）与 `e2e/layout-menu-context.spec.ts`（2 用例，已用"回退即红"反证） |
+| **第 3 批（工程安全网，1.5d）** | `check-deps.mjs` + minimal 进 CI + `.node-version`/`ci-ok`/setup action | 1.5d | 待做 |
+| **第 4 批（按需）** | oxc 版本锁定（0.5h）→ tsgolint 分批开（1–2d）；`scripts` checkJs（0.5d）；运行时配置 hash 化（2h）；P1-3 KeepAlive 驱逐（0.5–1d）；P3 各项 | 按取 | 待做 |
+
+每批结束跑 `pnpm check` + `node scripts/check-products.mjs --e2e`（六产物），确保不回归。
+
+---
+
+## 附：本次取证用到的探针
+
+| 文件 | 用途 | 结论 |
+| --- | --- | --- |
+| `/tmp/mvtest2.mjs` | 仿真 SortableJS `onEnd` → `moveTab` 的 20 组拖动 | 全部一致，**推翻**拖拽偏移 |
+| `/tmp/vr5.cjs` | vue-router 5 `push` 各类 redirect 形态 | 自身 redirect + index 子路由 **安全**；两目录互指 **RangeError** |
+| `/tmp/vr6.cjs` | 仿真 `promise.finally` 与外层 catch 的执行顺序 | 到达 catch 时任务已清空，**推翻**重试假死 |
+| vue-router 源码 | `dist/devtools-*.js:321-370` `scrollToPosition` | 对 `el` 也只 `window.scrollTo`，**确认**内部容器锚点失效 |
