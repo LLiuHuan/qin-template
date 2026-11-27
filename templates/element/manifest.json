@@ -1,0 +1,10 @@
+{
+  "ui": "element",
+  "description": "element-plus 产物：外壳仍是 shadcn（平台固定），业务页面直接用 element-plus；主色/圆角由 src/theme/element.ts 写回 --el-* 变量。",
+  "extends": "minimal",
+  "packageJsonPatch": {
+    "dependencies": {
+      "element-plus": "^2.14.8"
+    }
+  }
+}

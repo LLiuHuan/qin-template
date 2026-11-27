@@ -1,0 +1,10 @@
+{
+  "ui": "antdv-next",
+  "description": "antdv-next（ant-design-vue 的 next 线）产物：外壳仍是 shadcn，业务页面直接用 antdv-next；主题注入方式与 antd 相同，走 ConfigProvider 的 token。",
+  "extends": "minimal",
+  "packageJsonPatch": {
+    "dependencies": {
+      "antdv-next": "^1.4.5"
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "label": "Go（qin-admin-go）",
+  "description": "默认后端：Go 版 qin-admin。产物只有登录页会真正请求接口，其余页面使用静态数据；菜单走前端路由。",
+  "remove": [],
+  "replacements": []
+}

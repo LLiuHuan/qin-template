@@ -1,0 +1,41 @@
+# 发布 qin-admin-template 时排除的东西。
+# 这个包有两个用途：① 离线升级时提供模板树（`pnpm run upgrade --from-package`）；
+# ② 作为生成器 `create-qin-admin` 的数据源。所以 src/、public/、templates/、各种配置文件必须进包。
+
+# 构建产物与本地缓存
+dist
+dist-ssr
+output
+node_modules
+.tmp
+.history
+.playwright-cli
+playwright-report
+test-results
+visual
+*.tsbuildinfo
+*.log
+
+# 仓库自身的文档与工程文件（生成的业务项目用不到）
+docs
+# 例外：后端语言层的产物文档要进包（templates/api/<lang>/files/docs/*.md 会被复制进产物）
+!templates/api/*/files/docs/
+!templates/api/*/files/docs/**
+ARCHITECTURE.md
+AGENTS.md
+.github
+.vscode
+.idea
+.DS_Store
+
+# 说明：e2e/ 与 tests/ 故意进包——生成的项目里保留了一部分用例，
+# 模板对它们的修复要能通过离线合并带到业务项目。
+
+# 生成器源码进包（create 命令要用），但产物门禁脚本不需要
+scripts/check-products.mjs
+
+# create-qin-admin 单独发布，模板包里不需要
+packages
+
+# 仓库自身的发布说明
+RELEASING.md

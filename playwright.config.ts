@@ -3,7 +3,10 @@ import { resolve } from 'node:path';
 
 import { defineConfig, devices } from '@playwright/test';
 
-const baseURL = 'http://127.0.0.1:5455';
+// 生成出来的项目可能同时开多个（不同 UI 库各一个），端口允许用 PLAYWRIGHT_PORT 覆盖，
+// 否则本地 `reuseExistingServer` 会连到另一个项目的 dev server 上，测出来的是别人的页面。
+const port = Number(process.env.PLAYWRIGHT_PORT ?? 5455);
+const baseURL = `http://127.0.0.1:${port}`;
 
 export default defineConfig({
   expect: { timeout: 5_000 },
@@ -21,7 +24,7 @@ export default defineConfig({
     trace: 'retain-on-failure',
   },
   webServer: {
-    command: 'pnpm exec vite --host 127.0.0.1',
+    command: `pnpm exec vite --host 127.0.0.1 --port ${port} --strictPort`,
     reuseExistingServer: !process.env.CI,
     stderr: 'pipe',
     stdout: 'pipe',

@@ -1,0 +1,82 @@
+{
+  "description": "最小示例基线：剪掉模板自带的全量业务页与演示路由，只留「认证 + 仪表盘 + 用户管理 CRUD + 个人中心 + 异常页」。",
+  "remove": [
+    "e2e/access-dashboard-index.spec.ts",
+    "src/views/tool",
+    "src/views/features",
+    "src/views/dashboard/analysis",
+    "src/views/dashboard/monitor",
+    "src/router/modules/examples.ts",
+    "src/router/modules/operation.ts",
+    "tests/router/access-route-generator.spec.ts",
+    "tests/views/system-cron-utils.spec.ts",
+    "e2e/access-mode.spec.ts",
+    "e2e/access-recovery.spec.ts",
+    "e2e/file-center.spec.ts",
+    "e2e/message-log.spec.ts",
+    "e2e/role-data-scope.spec.ts",
+    "e2e/subject-permissions.spec.ts",
+    "e2e/system-delete-flow.spec.ts",
+    "e2e/system-menu.spec.ts",
+    "e2e/system-user.spec.ts",
+    "e2e/visual-system-pages.spec.ts",
+    "visual",
+    "playwright-report",
+    "test-results",
+    ".playwright-cli",
+    "output/playwright",
+    "src/views/shared/page-placeholder.vue",
+    "src/views/shared/langs",
+    "src/views/system",
+    "src/views/auth/register",
+    "src/views/auth/forgot-password",
+    "e2e/account-profile.spec.ts"
+  ],
+  "packageJsonPatch": {
+    "scripts": {
+      "upgrade": "node scripts/upgrade.mjs"
+    }
+  },
+  "replacements": [
+    {
+      "file": "src/utils/preference/app.ts",
+      "exact": "  accessMode: 'mixed' as 'backend' | 'frontend' | 'mixed',",
+      "with": "  accessMode: 'frontend' as 'backend' | 'frontend' | 'mixed',"
+    },
+    {
+      "file": "src/locales/langs/zh-CN.ts",
+      "exact": "    system: '系统管理',",
+      "with": "    system: '系统管理',\n    systemUser: '用户管理',"
+    },
+    {
+      "file": "src/locales/langs/en-US.ts",
+      "exact": "    system: 'System',",
+      "with": "    system: 'System',\n    systemUser: 'User Management',"
+    },
+    {
+      "file": "README.md",
+      "exact": "# Qin Admin Template",
+      "with": "# {{projectName}}\n\n> 由 qin-admin-template 生成（UI 库：{{uiLibrary}}）。平台外壳使用 shadcn-vue；业务页面按所选库实现；主题色由 `src/theme/` 注入。\n\n## Qin Admin Template"
+    },
+    {
+      "file": "src/locales/langs/zh-CN.ts",
+      "exact": "    closeTab: '关闭 {title}',\n    confirm: '确认',",
+      "with": "    closeTab: '关闭 {title}',\n    confirm: '确认',\n    save: '保存',"
+    },
+    {
+      "file": "src/locales/langs/en-US.ts",
+      "exact": "    closeTab: 'Close {title}',\n    confirm: 'Confirm',",
+      "with": "    closeTab: 'Close {title}',\n    confirm: 'Confirm',\n    save: 'Save',"
+    },
+    {
+      "file": "src/locales/langs/zh-CN.ts",
+      "exact": "    system: '系统管理',",
+      "with": "    demo: '组件演示',\n    demoComponents: '基础组件',\n    system: '系统管理',"
+    },
+    {
+      "file": "src/locales/langs/en-US.ts",
+      "exact": "    system: 'System',",
+      "with": "    demo: 'Components',\n    demoComponents: 'Basics',\n    system: 'System',"
+    }
+  ]
+}

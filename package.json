@@ -1,21 +1,54 @@
 {
   "name": "qin-admin-template",
-  "version": "1.0.0",
-  "private": true,
+  "version": "1.0.3",
+  "description": "Vue 3 中后台模板：平台外壳固定 shadcn-vue，业务页可按 UI 库生成（naive / element / antd / antdv-next / tdesign），自带 git 基线与离线升级",
+  "keywords": [
+    "admin",
+    "antd",
+    "antdv-next",
+    "element-plus",
+    "naive-ui",
+    "scaffold",
+    "shadcn-vue",
+    "tdesign",
+    "template",
+    "vite",
+    "vue",
+    "vue3"
+  ],
+  "homepage": "https://github.com/LLiuHuan/qin-template#readme",
+  "bugs": {
+    "url": "https://github.com/LLiuHuan/qin-template/issues"
+  },
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/LLiuHuan/qin-template.git"
+  },
   "type": "module",
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "api:generate": "openapi-ts",
-    "dev": "vite",
     "build": "vue-tsc -b && vite build",
     "build:analyze": "pnpm run build && pnpm run bundle:report",
     "bundle:check": "node scripts/bundle-size.mjs --check",
     "bundle:report": "node scripts/bundle-size.mjs",
     "check": "pnpm run fmt:check && pnpm run lint && pnpm run typecheck && pnpm run test",
-    "preview": "vite preview",
+    "create": "node scripts/create/index.mjs",
+    "dev": "vite",
     "fmt": "oxfmt",
     "fmt:check": "oxfmt --check",
     "lint": "oxlint src tests e2e scripts vite.config.ts vitest.config.ts playwright.config.ts openapi-ts.config.ts vite/plugins oxlint.config.ts oxfmt.config.ts",
     "lint:fix": "oxlint --fix src tests e2e scripts vite.config.ts vitest.config.ts playwright.config.ts openapi-ts.config.ts vite/plugins oxlint.config.ts oxfmt.config.ts",
+    "prepack": "node scripts/prepare-package.mjs",
+    "prepublishOnly": "pnpm run release:check",
+    "preview": "vite preview",
+    "products:check": "node scripts/check-products.mjs",
+    "products:check:e2e": "node scripts/check-products.mjs --e2e",
+    "release:check": "pnpm run check && pnpm run products:check",
+    "release:pack": "npm pack",
     "test": "vitest run",
     "test:e2e": "playwright test",
     "test:watch": "vitest",

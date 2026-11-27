@@ -12,6 +12,9 @@ async function mockApplicationApi(page: Page): Promise<void> {
     async (route) => {
       const { pathname } = new URL(route.request().url());
       const responses: Record<string, unknown> = {
+        // 登录页在 onMounted 里会取验证码配置；缺这一项时 captchaError 置真，
+        // handleSubmit 会直接 return，后面的登录相关断言全部失败。
+        '/api/auth/captcha': { enabled: false },
         '/api/auth/codes': ['dashboard:view'],
         '/api/auth/login': { accessToken: 'e2e-access-token' },
         // mixed 模式下总是请求后端菜单；返回空数组表示只用本地路由，保持原有用例语义。
@@ -45,6 +48,7 @@ async function login(page: Page): Promise<void> {
   await expect(
     page.getByRole('heading', { name: /欢迎.*E2E 用户/u }),
   ).toBeVisible();
+  // 登录成功提示（通知集成）。
   const loginToast = page
     .locator('[data-sonner-toast]')
     .filter({ hasText: '欢迎回来，E2E 用户' });

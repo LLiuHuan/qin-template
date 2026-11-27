@@ -1,0 +1,10 @@
+{
+  "ui": "naive",
+  "description": "naive-ui 产物：外壳仍是 shadcn（平台固定），业务页面直接用 naive-ui；主色/圆角由 src/theme/naive.ts 注入。",
+  "extends": "minimal",
+  "packageJsonPatch": {
+    "dependencies": {
+      "naive-ui": "^2.45.3"
+    }
+  }
+}

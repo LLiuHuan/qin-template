@@ -1,0 +1,10 @@
+{
+  "ui": "antd",
+  "description": "ant-design-vue 产物：外壳仍是 shadcn（平台固定），业务页面直接用 ant-design-vue；主色/圆角由 src/theme/antd.ts 注入到 ConfigProvider 的 token。",
+  "extends": "minimal",
+  "packageJsonPatch": {
+    "dependencies": {
+      "ant-design-vue": "^4.2.6"
+    }
+  }
+}

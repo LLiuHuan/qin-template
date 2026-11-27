@@ -1,0 +1,10 @@
+{
+  "ui": "tdesign",
+  "description": "tdesign-vue-next 产物：外壳仍是 shadcn，业务页面直接用 TDesign；主色/圆角由 src/theme/tdesign.ts 写成 --td-* 变量，暗色切 html 的 theme-mode。",
+  "extends": "minimal",
+  "packageJsonPatch": {
+    "dependencies": {
+      "tdesign-vue-next": "^1.20.3"
+    }
+  }
+}

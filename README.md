@@ -6,6 +6,53 @@
 
 运行环境要求 Node.js 20.19+（或 22.12+）和 pnpm 10+；具体 pnpm 版本以 `packageManager` 字段为准。
 
+## 用这个模板生成新项目
+
+模板仓库可以直接当生成器用，生成出来的项目只保留最小示例页（登录 / 工作台 / 组件演示 / 个人中心 / 异常页），不会带上仓库里的全部演示页。数据也是静态的——**只有登录会真正请求接口**，方便先看界面再逐个接业务：
+
+```bash
+# 在模板仓库内（未发包前的入口）
+pnpm run create ./my-admin --ui shadcn      # 默认，业务页面继续用 shadcn-vue
+pnpm run create ./my-admin --ui naive       # 业务页面用 naive-ui
+pnpm run create ./my-admin --ui element     # 业务页面用 element-plus
+pnpm run create ./my-admin --ui antd        # ant-design-vue
+pnpm run create ./my-admin --ui antdv-next  # antdv-next
+pnpm run create ./my-admin --ui tdesign     # tdesign-vue-next
+
+# 后端语言（当前只有 Go：登录接口 + /api 代理说明，见产物 docs/backend.md）
+pnpm run create ./my-admin --ui naive --api go
+
+# 也可以只生成不装依赖，或生成后立刻校验
+node scripts/create/index.mjs ./my-admin --ui naive --no-install
+node scripts/create/index.mjs ./my-admin --ui naive --verify
+```
+
+平台外壳（菜单、布局、标签页、设置面板）始终使用 shadcn-vue，这与 Vben Admin 的做法一致：换库只换业务页面，同时把设计 token 注入目标库的主题（`src/theme/`）。
+
+生成器会顺手建好 git 基线（两个提交：模板快照 + 剪枝后的项目）并配置 `upstream`，所以生成出来的项目是**可以跟进模板更新**的：
+
+```bash
+pnpm run upgrade --check        # 看模板有哪些新提交
+pnpm run upgrade                # 三方合并（冲突按 git 原生方式解决）
+pnpm run upgrade --tag v1.2.0   # 升级到某个版本
+
+# 没有 GitHub 访问、或想钉住版本：用模板包做离线合并
+pnpm add -D qin-admin-template@1.2.0
+pnpm run upgrade --from-package
+
+# 老项目（生成器支持升级之前创建的）补基线：
+node scripts/create/index.mjs ./my-admin --adopt
+
+# 不想让生成器建 git 历史（例如产物要塞进已有仓库）：
+node scripts/create/index.mjs ./my-admin --ui naive --no-git
+```
+
+升级机制（git 三方合并、剪枝冲突自动保持删除、覆盖层文件保留本地、离线 `--from-package`）见 [`ARCHITECTURE.md` §5.6–§5.7](ARCHITECTURE.md)；模板与清单在 [`templates/`](templates/README.md)。
+
+仓库自身的门禁：`pnpm run check`（fmt + lint + typecheck + 单测），以及 `pnpm run products:check`（六种产物各生成一遍并跑门禁，CI 里按库矩阵并行执行，`.github/workflows/products.yml`）。
+
+发布（两个 npm 包与版本策略）见 [`RELEASING.md`](RELEASING.md)；装好模板包后也可以用 `npm create qin-admin@latest my-admin -- --ui naive`。
+
 ## 开始使用
 
 ```bash

@@ -1,0 +1,5 @@
+{
+  "ui": "shadcn",
+  "description": "默认产物：外壳与业务页面都用 shadcn-vue，无需额外 UI 库依赖。",
+  "extends": "minimal"
+}

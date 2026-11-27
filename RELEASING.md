@@ -1,0 +1,89 @@
+# 发布与版本策略
+
+仓库对外发布两个包：
+
+| 包 | 内容 | 用途 |
+| --- | --- | --- |
+| [`qin-admin-template`](package.json) | 模板仓库自身的完整树（`src/`、`templates/`、生成器、配置） | ① 生成器数据源；② 离线升级（`pnpm run upgrade --from-package`） |
+| [`create-qin-admin`](packages/create-qin-admin/) | 几十行的 CLI 包装 | 提供 `npm create qin-admin@latest` 入口，把参数交给模板包里的生成器 |
+
+## 版本策略
+
+- 版本号跟 **模板** 走，与 git tag 一一对应：`v1.4.0` ↔ `package.json` 的 `version: 1.4.0`。
+- 生成的项目会把自己是从哪一版生成的记在 `.qin-template.json`：包模式是 `qin-admin-template@1.4.0`，git 模式是 `master@3629b6f`。
+- 用户升级时对齐版本：`pnpm run upgrade --tag v1.4.0`（git）或 `pnpm add -D qin-admin-template@1.4.0 && pnpm run upgrade --from-package`（包）。
+- SemVer 口径：
+  - **major**：删/改模板文件路径、改契约（`templates/*/manifest.json` 的 `remove`/`replacements` 语义）、改 `.qin-template.json` 结构；
+  - **minor**：新增页面/库/脚本能力（例如新增一个可选 UI 库、新增 `upgrade` 子命令）；
+  - **patch**：修 bug、升级依赖、样式修正。
+- 破坏性变更（删文件、改名）在产物侧会表现为 `modify/delete` 冲突，**必须写进发布说明**，并建议用户先用 `--check` 看清楚再升。
+
+## 发布前检查
+
+```bash
+npm whoami                       # 确认已登录
+npm view qin-admin-template version   # 名字是否被占（被占就换 scope，见下）
+pnpm run release:check           # = pnpm check + pnpm products:check（六种产物各跑一遍门禁）
+npm pack --dry-run               # 看包里到底带了什么（应为 600 KB 左右、650 文件上下）
+npm pack --pack-destination /tmp/prepub && tar tzf /tmp/prepub/*.tgz | grep -E "scripts/create/pnpm-lock.yaml|templates/api/.+/docs/backend.md"
+# ↑ 这两项必须命中：lockfile 决定产物依赖版本，backend.md 是 --api 层的产物文档；
+#   .npmignore 的目录忽略规则会按 basename 匹配任意层级（`docs` 连 templates/api/*/files/docs 一起排除），
+#   已用 `!templates/api/*/files/docs/**` 开例外，改动 .npmignore 后务必重跑上面这条检查。
+```
+
+`bin` 字段要用 `"./index.mjs"`（带 `./`）。npm 发布时会打印 `bin[...] script name index.mjs was invalid and removed` 并自动纠正，注册表里的最终值是 `./index.mjs`（已验证 `npx create-qin-admin` 可用），这条 warning 可以忽略；但如果看到产物里**没有** `bin`，说明包发坏了，必须升版本重发（npm 不允许覆盖已发布版本）。
+
+`prepublishOnly` 已经绑了 `release:check`，所以 `npm publish` 会再挡一次；CI（`.github/workflows/quality.yml` + `products.yml`）也会在 PR 上跑同样的门禁。
+
+发布目录会被沙箱/缓存权限影响时，加 `npm_config_cache=/tmp/npm-cache` 再执行（本机 `~/.npm` 常常不可写）。
+
+账号开了 2FA 的话 `npm publish` 会报 `EOTP`：带一次性口令发 `npm publish --otp=123456`，或在 npm 账号里建 Automation token 写进 CI。
+
+## 发布步骤
+
+```bash
+# 1. 升版本（会打 v1.4.0 tag 并提交）
+npm version minor -m "chore(release): %s"
+
+# 2. 发布模板包（含 src/ 与 templates/，离线升级靠它）
+npm publish
+
+# 3. 发布 create-qin-admin（先把它对模板包的依赖范围抬到新版本）
+#    注意：CLI 用 `qin-admin-template: ^1.x` 且启动时会对齐 registry 上的 latest，
+#    所以**只发模板包**也能让 CLI 用上新模板；只有当 CLI 自身逻辑变了才需要重发它。
+cd packages/create-qin-admin
+npm version patch -m "chore(release): create-qin-admin %s"
+npm pkg set dependencies.qin-admin-template="^1.4.0"
+npm publish
+
+# 4. 推代码与 tag
+cd ../..
+git push --follow-tags
+```
+
+## 已发布版本记录
+
+| 版本 | 说明 |
+| --- | --- |
+| 1.0.0 | 首个可用版本（六库产物 + 版本化升级 + `npm create` 入口） |
+| 1.0.1 | 修复产物工具链版本漂移：注入的 UI 库改为「先按模板 lockfile 装、再 `pnpm add`」，避免 pnpm 全量重解析把 `oxlint` 等工具升到最新；顺带修 `layout-breadcrumb.vue` 的本地类型与组件重名（新版 oxlint 的 `no-redeclare` 会报错） |
+| 1.0.2 | 把模板 lockfile 预置进包内（npm 打包会剔除 lockfile，包模式生成时补回），彻底钉住产物依赖版本；`create-qin-admin@0.1.1` 启动前对齐 registry 上的最新模板，避免 npx 缓存用旧版生成 |
+| 1.0.3（CLI 0.1.1 已发布，无需重发） | 产物改为「工作台 + 组件演示」：去掉系统管理与运营概览、页面不再调用真实接口（只有登录走真实 API）；新增 `--api go`（后端语言层，产物带 `docs/backend.md`）；修面包屑切换页面时文字纵向抖动（`skewX` 去掉）；产物不再带 `.github`/`AGENTS.md`/`RELEASING.md` 等仓库专属文件 |
+
+> 模板包与 CLI 包的版本关系：`create-qin-admin` 用 `qin-admin-template: ^1.x`，所以**只发模板包**即可，CLI 包会自动用上新版；只有 CLI 自身逻辑变化时才需要重发 CLI。
+
+## 包名被占用怎么办
+
+`qin-admin-template` / `create-qin-admin` 都是通用名，可能已被占。换 scope 时改两处：
+
+1. 根 `package.json` 的 `name`（例如 `@your-scope/qin-admin-template`）；
+2. `packages/create-qin-admin/index.mjs` 里 `require.resolve('qin-admin-template/package.json')` 与 `packages/create-qin-admin/package.json` 的 `dependencies` 同步改成同一个包名。
+
+生成器本身不关心包名，产物里的 `ref` 用的是包名（包模式），改名后新旧产物的 `ref` 不同属正常。
+
+## 首次发布后自测
+
+```bash
+cd /tmp && rm -rf smoke && npm create qin-admin@latest smoke -- --ui naive --no-install
+cd smoke && git log --oneline -2 && pnpm install && pnpm run check
+```

@@ -53,9 +53,15 @@ export default defineConfig({
     },
   ],
   overrides: [
+    // R1-A：平台外壳（src/components/core/**、src/layouts/**）固定用 Tier-1 的内部设计系统
+    // `@/components/ui`（等价于 vben 的 @vben-core/shadcn-ui），见 ARCHITECTURE.md §2.2。
+    // 外壳允许 import `@/components/ui/*`，但**不允许**直接依赖任何具体 UI 库或 reka-ui：
+    // 契约/原语细节必须留在 src/components/ui 内部，否则换库时外壳会被动漏水。
     {
-      excludeFiles: ['src/components/ui/**'],
-      files: ['src/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx,vue}'],
+      files: [
+        'src/components/core/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx,vue}',
+        'src/layouts/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx,vue}',
+      ],
       rules: {
         'no-restricted-imports': [
           'error',
@@ -63,13 +69,82 @@ export default defineConfig({
             paths: [
               {
                 message:
-                  '请通过 src/components/ui 中的公共组件使用 Reka UI，不要在业务或框架代码中直接依赖。',
+                  '平台外壳请从 @/components/ui 导入原语，不要直接用 reka-ui。',
                 name: 'reka-ui',
               },
               {
                 message:
-                  '请通过 src/components/ui/sonner 使用通知能力，不要在业务或框架代码中直接依赖。',
+                  '通知请用 @/components/ui/sonner 或 platform 的 notification 封装。',
                 name: 'vue-sonner',
+              },
+              {
+                message:
+                  '平台外壳固定使用 shadcn（@/components/ui），不要直接依赖其他 UI 库。',
+                name: 'naive-ui',
+              },
+              {
+                message:
+                  '平台外壳固定使用 shadcn（@/components/ui），不要直接依赖其他 UI 库。',
+                name: 'element-plus',
+              },
+              {
+                message:
+                  '平台外壳固定使用 shadcn（@/components/ui），不要直接依赖其他 UI 库图标。',
+                name: '@element-plus/icons-vue',
+              },
+            ],
+          },
+        ],
+      },
+    },
+    // R1-B：除内部设计系统、平台外壳与业务视图外，其余代码（api/store/utils/router…）
+    // 不允许依赖任何 UI 库——UI 依赖只应该出现在"库实现层 / 外壳 / 页面"三处。
+    // 注意：
+    //  - views 必须排除在这里，页面直接使用当前 UI 库是 Vben 模式的既定设计。
+    //  - App.vue 与 src/theme/** 是组合根/主题适配层：生成非默认库产物时它们必须
+    //    引入该库的 Provider 与主题（例如 naive 产物的 NConfigProvider），所以豁免。
+    {
+      excludeFiles: [
+        'src/App.vue',
+        'src/components/ui/**',
+        'src/components/core/**',
+        'src/layouts/**',
+        'src/theme/**',
+        'src/views/**',
+      ],
+      files: ['src/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx,vue}'],
+      rules: {
+        'no-restricted-imports': [
+          'error',
+          {
+            paths: [
+              {
+                message: 'UI 原语只应出现在 src/components/ui 内部。',
+                name: 'reka-ui',
+              },
+              {
+                message: '通知只应经 @/components/ui/sonner 暴露。',
+                name: 'vue-sonner',
+              },
+              {
+                message:
+                  'UI 库只应出现在外壳与页面，不要在业务逻辑层直接依赖。',
+                name: 'naive-ui',
+              },
+              {
+                message:
+                  'UI 库只应出现在外壳与页面，不要在业务逻辑层直接依赖。',
+                name: 'element-plus',
+              },
+              {
+                message: 'UI 库图标只应出现在外壳与页面。',
+                name: '@element-plus/icons-vue',
+              },
+            ],
+            patterns: [
+              {
+                group: ['@/components/ui', '@/components/ui/*'],
+                message: '只有平台外壳与页面可以使用 UI 原语。',
               },
             ],
           },

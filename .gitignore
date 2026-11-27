@@ -29,3 +29,10 @@ visual/
 *.njsproj
 *.sln
 *.sw?
+
+# 产物门禁的临时目录（scripts/check-products.mjs 生成）
+.tmp/
+
+# npm pack 产物
+*.tgz
+scripts/create/pnpm-lock.yaml

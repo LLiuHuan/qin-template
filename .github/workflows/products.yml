@@ -1,0 +1,56 @@
+name: Generated products
+
+# 生成器改一行，六种产物都可能坏。这里对每个 UI 库各生成一个最小项目，
+# 跑一遍与模板仓库同等的门禁：typecheck / build / bundle:check / lint / fmt / test / e2e。
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+      - master
+
+concurrency:
+  group: products-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  products:
+    name: product (${{ matrix.ui }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    strategy:
+      fail-fast: false
+      matrix:
+        ui:
+          - shadcn
+          - naive
+          - element
+          - antd
+          - antdv-next
+          - tdesign
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install template dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check generated product (${{ matrix.ui }})
+        run: node scripts/check-products.mjs --ui ${{ matrix.ui }} --e2e
