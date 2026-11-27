@@ -29,6 +29,7 @@ export function findMenuByPath(
     if (child) return child;
     if (menu.path === path) return menu;
   }
+  return undefined;
 }
 
 /**
@@ -46,6 +47,7 @@ export function findTopMenuByPath(
       return menu;
     }
   }
+  return undefined;
 }
 
 /** 目录菜单没有独立页面时，递归选择第一个可导航叶子节点。 */

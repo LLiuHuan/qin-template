@@ -141,7 +141,19 @@
 
 **第 3 批验收**：`pnpm check` EXIT=0（`Found 0 warnings and 0 errors`、18 文件 127 用例、`deps:check` 通过）、`pnpm build` ✅、`bundle:check` **553.4 / 576 KiB**、`minimal:check` ✅、`check-products.mjs --ui shadcn` ✅（六库全量在 CI 跑）。
 
-**未做（保留在第 4 批）**：`oxlint-tsgolint` 与 14 条 type-aware 规则分批转正、`scripts/*.mjs` 的 checkJs、运行时配置文件名 hash 化。
+**第 4 批落地记录（2026-11-27，type-aware 与 scripts 类型检查）**
+
+| 项 | 落地方式 | 实测 |
+| --- | --- | --- |
+| `oxlint-tsgolint` 装机 | `pnpm add -D oxlint-tsgolint@7.0.2001`（与 `oxlint 1.68.0` 成对锁定，版本纪律由 `check-deps.mjs` 第 6 类断言守着） | `oxlint --type-aware src tests e2e scripts` 1.0–1.2s / 375 文件 / 256 rules，成本可接受 |
+| type-aware 规则选择 | 14 条全开会报 106 条，**只转正 9 条能真抓 bug 且不引风格争论的**：`await-thenable`、`no-misused-spread`、`no-redundant-type-constituents`、`unbound-method`、`no-base-to-string`、`restrict-template-expressions`、`require-array-sort-compare`、`no-unnecessary-type-conversion`、`consistent-return` | ✔ 全仓 0 warning / 0 error；`no-unsafe-type-assertion`（47 处，多为合理的 `as X`）等噪声大的保持 `off`，理由写在 `oxlint.config.ts` 注释里 |
+| 跨文件类型解析 | — | ✔ 已用探针验证：`src/__probe-caller2.ts` 引用另一文件的 `later()`，只 lint 调用方即报 `no-floating-promises` |
+| 真 bug 修复（9 条规则抓出来的） | ① `cross-tab-sync.ts` 用 `Reflect.apply(postMessage, channel, ...)` 绕 this，改直接调用；② `api/core/auth.ts` 解构 `AuthAPI` 的两个方法会丢 this，改箭头函数包一层；③ 错误信息 `String(obj)` 会输出 `[object Object]`，新增 `describeValue()` 统一序列化；④ `request/axios/types.ts` 的 `unknown \| Promise<unknown>` 冗余；⑤ `uploader.ts` 展开 `AxiosHeaders`（Iterable）而非普通对象 | ✔ 都是真实行为问题，不是风格问题 |
+| `scripts/*.mjs` 类型检查 | 新增 `tsconfig.scripts.json`（`allowJs+checkJs`、`target ES2023`、`types ["node"]`、`noImplicitAny: false`）+ `pnpm run types:check`，挂进 `pnpm check` | ✔ 从 85 条（含隐式 any 噪声）收敛到 **0**；修的是 `gitRun` 的 options 缺 `env` 类型、`new Promise` 的 resolve 参数、`installCommand` 的元组类型 |
+
+**第 4 批验收**：`pnpm check` EXIT=0（`Found 0 warnings and 0 errors`、18 文件 127 用例、`types:check` 与 `deps:check` 均通过）、`pnpm build` ✅、`bundle:check` **553.4 / 576 KiB**、全量 e2e **44 passed / 1 failed / 22 skipped**（失败项 `subject-permissions.spec.ts:124` 单跑通过，判定为历史并发 flake）。
+
+**第 4 批未做**：运行时配置文件名 hash 化（2h，收益主要是 CDN 缓存键可预测，无 PWA 时优先级低）、P1-3 KeepAlive 缓存驱逐（0.5–1d）。 **未做（保留在第 4 批）**：`oxlint-tsgolint` 与 14 条 type-aware 规则分批转正、`scripts/*.mjs` 的 checkJs、运行时配置文件名 hash 化。
 
 ### P3 低优先（记录，暂不做）
 
@@ -226,7 +238,7 @@
 | **第 1 批（用户可见，1d）** | P0-1 五库主题响应 + P0-2 `--font-size-base` | 0.5d 改 + 0.5d 六产物回归 | ✅ **2026-11-26 完成**：`pnpm check` 0 warning/0 error（17 文件 111 用例）、`bundle:check` 553.0/576 KiB、`check-products.mjs --e2e` 六库全绿；naive/tdesign 的成套刻度变量问题一并修掉 |
 | **第 2 批（布局/路由正确性，2d）** | P0-3 父子同 path + P0-4 菜单外页面 + P1-1 loading + P1-2 redirect 环 | 2d | ✅ **2026-11-27 完成**：`pnpm check` 0 warning/0 error（18 文件 127 用例）、`bundle:check` 553.4/576 KiB、e2e **45 passed / 0 failed / 22 skipped**、`check-products.mjs` 六库全绿；新增 `tests/components/layout-menu.spec.ts`（14 用例）与 `e2e/layout-menu-context.spec.ts`（2 用例，已用"回退即红"反证） |
 | **第 3 批（工程安全网，1.5d）** | `check-deps.mjs` + minimal 进 CI + `.node-version`/`ci-ok`/setup action | 1.5d | ✅ **2026-11-27 完成**：新增 `check-deps.mjs`（6 类断言）与 `check-minimal.mjs`（5 类静态断言）并挂进 `check`/`release:check`；首次跑抓出 2 个真 bug（漏排除 `check-products.mjs`、新 e2e 未剪枝）；oxc 锁精确版本；抽 composite setup action + `.node-version` + `products-ok` 聚合 job。`pnpm check` EXIT=0（18 文件 127 用例）、`bundle:check` 553.4/576、`minimal:check` ✅、`check-products.mjs --ui shadcn` ✅ |
-| **第 4 批（按需）** | oxc 版本锁定（0.5h）→ tsgolint 分批开（1–2d）；`scripts` checkJs（0.5d）；运行时配置 hash 化（2h）；P1-3 KeepAlive 驱逐（0.5–1d）；P3 各项 | 按取 | 待做 |
+| **第 4 批（按需）** | oxc 版本锁定（0.5h）→ tsgolint 分批开（1–2d）；`scripts` checkJs（0.5d）；运行时配置 hash 化（2h）；P1-3 KeepAlive 驱逐（0.5–1d）；P3 各项 | 按取 | tsgolint 9 条转正 + scripts checkJs 已 ✅（2026-11-27）；hash 化与 P1-3 未做 |
 
 每批结束跑 `pnpm check` + `node scripts/check-products.mjs --e2e`（六产物），确保不回归。
 

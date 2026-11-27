@@ -159,6 +159,7 @@ export const useTabbarStore = defineStore(
           return key;
         }
       }
+      return undefined;
     }
 
     function enforceMaxCount(maxCount: number, activeKey: string) {

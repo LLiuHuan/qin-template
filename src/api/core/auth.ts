@@ -192,7 +192,11 @@ const AuthAPI = {
   },
 };
 
-const { registerAccount, requestPasswordReset } = AuthAPI;
+// 解构对象方法会丢失接收者，这里用箭头函数保留 AuthAPI 的 this 绑定。
+const registerAccount = (credentials: RegisterCredentials): Promise<void> =>
+  AuthAPI.registerAccount(credentials);
+const requestPasswordReset = (account: string): Promise<void> =>
+  AuthAPI.requestPasswordReset(account);
 
 export default AuthAPI;
 export { registerAccount, requestPasswordReset };

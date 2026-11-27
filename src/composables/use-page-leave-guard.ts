@@ -117,7 +117,7 @@ function usePageLeaveGuard(
       const previousKey = previous?.[0];
       if (previousKey && previousKey !== currentKey)
         dirtyPages.delete(previousKey);
-      setPageDirty(currentKey, Boolean(isDirty), message);
+      setPageDirty(currentKey, isDirty, message);
     },
     { immediate: true },
   );

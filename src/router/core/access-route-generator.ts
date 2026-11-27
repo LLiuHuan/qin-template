@@ -3,6 +3,7 @@ import type { RouteRecordRaw } from 'vue-router';
 
 import type { BackendMenuRoute } from '@/api/core/menu';
 import MenuAPI from '@/api/core/menu';
+import { describeValue } from '@/utils/common/describe';
 import type { AppPreferenceType } from '@/utils/preference';
 import { normalizeIframeUrl } from '@/utils/router/iframe';
 import { hasUnsafeRoutePathSegments } from '@/utils/router/path-validation';
@@ -81,7 +82,7 @@ function assertRedirectChainsAreAcyclic(
   trailByPath = new Map<string, readonly string[]>(),
 ): void {
   for (const route of routes) {
-    const routePath = resolveChildPath(parentPath, String(route.path));
+    const routePath = resolveChildPath(parentPath, route.path);
     const redirect =
       typeof route.redirect === 'string' ? route.redirect : undefined;
     const trail = trailByPath.get(routePath) ?? [];
@@ -110,12 +111,12 @@ function normalizeRouteRedirects(
   parentPath = '',
 ): RouteRecordRaw[] {
   return routes.map((route) => {
-    const routePath = resolveChildPath(parentPath, String(route.path));
+    const routePath = resolveChildPath(parentPath, route.path);
     const children = route.children
       ? normalizeRouteRedirects(route.children, replaceExisting, routePath)
       : undefined;
     const normalizedRoute = { ...route, children } as RouteRecordRaw;
-    const firstChildPath = String(children?.[0]?.path ?? '');
+    const firstChildPath = children?.[0]?.path ?? '';
     if (
       children?.length &&
       (replaceExisting || !normalizedRoute.redirect) &&
@@ -141,7 +142,9 @@ function resolveView(component: unknown): ViewLoader | undefined {
     component.includes('\\') ||
     /^[a-z][a-z\d+.-]*:/iu.test(component)
   ) {
-    throw new Error(`Invalid backend route component: ${String(component)}`);
+    throw new Error(
+      `Invalid backend route component: ${describeValue(component)}`,
+    );
   }
 
   const normalized = component
@@ -235,7 +238,7 @@ function normalizeBackendMeta(
       meta.href.trim() !== meta.href ||
       !/^https?:\/\//iu.test(meta.href)
     ) {
-      throw new Error(`Invalid backend external link: ${String(meta.href)}`);
+      throw new Error(`Invalid backend external link: ${meta.href}`);
     }
   }
   meta.iframeSrc = normalizeIframeUrl(meta.iframeSrc);
@@ -256,7 +259,7 @@ function normalizeBackendRedirect(value: unknown): string | undefined {
     hasUnsafeRoutePathSegments(value) ||
     /^[a-z][a-z\d+.-]*:/iu.test(value)
   ) {
-    throw new Error(`Invalid backend route redirect: ${String(value)}`);
+    throw new Error(`Invalid backend route redirect: ${describeValue(value)}`);
   }
   return value;
 }
@@ -415,17 +418,14 @@ function mergeRoutesByName(
   const pathIndexes = new Map<string, number>();
   const track = (route: RouteRecordRaw, index: number) => {
     if (typeof route.name === 'string') nameIndexes.set(route.name, index);
-    pathIndexes.set(resolveChildPath(parentPath, String(route.path)), index);
+    pathIndexes.set(resolveChildPath(parentPath, route.path), index);
   };
   result.forEach(track);
 
   for (const frontendRoute of frontendRoutes) {
     const name =
       typeof frontendRoute.name === 'string' ? frontendRoute.name : undefined;
-    const frontendPath = resolveChildPath(
-      parentPath,
-      String(frontendRoute.path),
-    );
+    const frontendPath = resolveChildPath(parentPath, frontendRoute.path);
     const backendIndex =
       (name ? nameIndexes.get(name) : undefined) ??
       pathIndexes.get(frontendPath);
@@ -471,7 +471,7 @@ async function generateAccessibleRoutes(
   mode: AccessMode,
   roles: readonly string[],
 ): Promise<RouteRecordRaw[]> {
-  const frontendRoutes = () =>
+  const frontendRoutes = async () =>
     normalizeIframeRoutes(
       normalizeRouteRedirects(
         filterAccessibleRoutes(asyncRoutes, new Set(roles)),
@@ -499,7 +499,7 @@ async function generateAccessibleRoutes(
       );
     }
     default:
-      return finish(frontendRoutes());
+      return finish(await frontendRoutes());
   }
 }
 

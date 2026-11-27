@@ -477,7 +477,7 @@ describe('mixed 模式下后端菜单与本地示例路由共存', () => {
         if (names.has(name)) duplicates.push(`name:${name}`);
         names.add(name);
 
-        const path = String(item.path);
+        const path = item.path;
         const fullPath = (
           path.startsWith('/') ? path : `${parent.replace(/\/$/u, '')}/${path}`
         ).replaceAll(/\/+/gu, '/');
@@ -557,7 +557,7 @@ describe('后端目录与首页使用同一路由地址（V0052 真实载荷形�
     parent = '',
   ): string[] {
     return routes.flatMap((item) => {
-      const path = String(item.path);
+      const path = item.path;
       const fullPath =
         (path.startsWith('/') || !parent
           ? path
@@ -612,6 +612,8 @@ describe('后端目录与首页使用同一路由地址（V0052 真实载荷形�
 
   it('mixed 模式跑完整生成流程后不再产生重复地址', async () => {
     const { default: MenuAPI } = await import('@/api/core/menu');
+    // MenuAPI 是普通对象而非类实例，这里只是取模块方法的 spy 句柄，不存在 this 丢失。
+    // oxlint-disable-next-line typescript/unbound-method
     vi.mocked(MenuAPI.getMenusApi).mockResolvedValue(dashboardPayload as never);
 
     const routes = await generateAccessibleRoutes('mixed', ['admin']);
@@ -631,6 +633,7 @@ describe('后端目录与首页使用同一路由地址（V0052 真实载荷形�
 
   it('后端菜单构成 redirect 环时抛错，不把白屏留给运行时', async () => {
     const { default: MenuAPI } = await import('@/api/core/menu');
+    // oxlint-disable-next-line typescript/unbound-method
     vi.mocked(MenuAPI.getMenusApi).mockResolvedValue([
       {
         component: 'BasicLayout',
@@ -655,6 +658,7 @@ describe('后端目录与首页使用同一路由地址（V0052 真实载荷形�
 
   it('目录 redirect 指向自身（配合 index 子路由）不算环', async () => {
     const { default: MenuAPI } = await import('@/api/core/menu');
+    // oxlint-disable-next-line typescript/unbound-method
     vi.mocked(MenuAPI.getMenusApi).mockResolvedValue([
       {
         // 后端把目录与其首页写成同一个地址，转换后子路由会收敛成 index 子路由。

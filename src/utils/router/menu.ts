@@ -13,9 +13,9 @@ function routesToMenus(routes: readonly RouteRecordRaw[]): FrameworkMenu[] {
   return routes
     .filter((route) => !route.meta?.isHide)
     .map((route) => {
-      const routePath = String(route.path);
+      const routePath = route.path;
       const externalPath = route.meta?.href;
-      const path = String(externalPath ?? routePath);
+      const path = externalPath ?? routePath;
       const children = route.children?.length
         ? routesToMenus(
             route.children.map((child) => ({

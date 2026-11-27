@@ -28,7 +28,12 @@ const DYNAMIC_IMPORT_ERROR_PATTERNS = [
 /** 判断错误是否来自动态导入（即构建产物缺失，而不是业务逻辑异常）。 */
 export function isDynamicImportError(error: unknown): boolean {
   if (!error) return false;
-  const message = error instanceof Error ? error.message : String(error);
+  const message =
+    error instanceof Error
+      ? error.message
+      : typeof error === 'string'
+        ? error
+        : '';
   const normalized = message.toLowerCase();
   return DYNAMIC_IMPORT_ERROR_PATTERNS.some((pattern) =>
     normalized.includes(pattern),

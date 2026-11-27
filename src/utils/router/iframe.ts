@@ -1,3 +1,5 @@
+import { describeValue } from '@/utils/common/describe';
+
 /**
  * 校验并规范化 iframe 地址。
  *
@@ -13,7 +15,7 @@ function normalizeIframeUrl(value: unknown): string | undefined {
     value.includes('\\') ||
     value.startsWith('//')
   ) {
-    throw new Error(`Invalid iframe URL: ${String(value)}`);
+    throw new Error(`Invalid iframe URL: ${describeValue(value)}`);
   }
 
   if (value.startsWith('/')) return value;

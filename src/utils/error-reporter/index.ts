@@ -100,7 +100,7 @@ function sanitizeValue(
     return String(value);
   if (typeof value === 'function') return '[Function]';
   if (depth >= MAX_CONTEXT_DEPTH) return '[Truncated]';
-  if (typeof value !== 'object') return String(value);
+  if (typeof value !== 'object') return '[Unserializable]';
   if (seen.has(value)) return '[Circular]';
   seen.add(value);
 
@@ -126,6 +126,23 @@ function sanitizeValue(
   return output;
 }
 
+/** 基本类型直接字符串化；`object`/`function` 交给调用方序列化，避免 `[object Object]`。 */
+function describePrimitive(value: unknown): string {
+  switch (typeof value) {
+    case 'boolean':
+    case 'bigint':
+    case 'number': {
+      return String(value);
+    }
+    case 'symbol': {
+      return value.toString();
+    }
+    default: {
+      return 'Unknown error';
+    }
+  }
+}
+
 function normalizeError(error: unknown): ApplicationErrorEvent['error'] {
   if (error instanceof Error) {
     return {
@@ -137,12 +154,14 @@ function normalizeError(error: unknown): ApplicationErrorEvent['error'] {
   if (typeof error === 'string') {
     return { message: redactString(error), name: 'Error' };
   }
+  const serialized =
+    typeof error === 'object'
+      ? JSON.stringify(sanitizeValue(error))
+      : error === undefined
+        ? 'Unknown error'
+        : describePrimitive(error);
   return {
-    message: redactString(
-      typeof error === 'object'
-        ? JSON.stringify(sanitizeValue(error))
-        : String(error ?? 'Unknown error'),
-    ),
+    message: redactString(serialized),
     name: 'NonErrorThrown',
   };
 }
@@ -224,7 +243,7 @@ export function reportApplicationError(
 function getResourceContext(
   target: EventTarget | null,
 ): ErrorContext | undefined {
-  if (!(target instanceof Element)) return;
+  if (!(target instanceof Element)) return undefined;
   const url =
     target instanceof HTMLImageElement ||
     target instanceof HTMLScriptElement ||
@@ -233,7 +252,7 @@ function getResourceContext(
       : target instanceof HTMLLinkElement
         ? target.href
         : undefined;
-  if (!url) return;
+  if (!url) return undefined;
   return { tagName: target.tagName.toLowerCase(), url };
 }
 

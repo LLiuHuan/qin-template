@@ -77,7 +77,7 @@ const PostAPI = {
     const result = await requestClient.get<{ sort?: number }>(
       `${POST_BASE_URL}/max-sort`,
     );
-    return Number(result?.sort ?? 0);
+    return result?.sort ?? 0;
   },
 };
 

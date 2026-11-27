@@ -98,7 +98,7 @@ const AuditLogAPI = {
       { before, limit },
     );
     return {
-      deleted: Number(result?.deleted ?? 0),
+      deleted: result?.deleted ?? 0,
       hasMore: Boolean(result?.hasMore),
     };
   },

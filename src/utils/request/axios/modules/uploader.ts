@@ -35,7 +35,10 @@ class FileUploader<DefaultMode extends ResponseReturnMode> {
     return this.client.post<T, Mode>(url, formData, {
       ...config,
       // Axios 浏览器适配器会在该值存在时自动补 multipart boundary。
-      headers: { 'Content-Type': 'multipart/form-data', ...config?.headers },
+      headers: {
+        'Content-Type': 'multipart/form-data',
+        ...(config?.headers as Record<string, string> | undefined),
+      },
     });
   }
 }

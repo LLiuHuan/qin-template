@@ -79,7 +79,7 @@ interface RequestInterceptorConfig {
 }
 
 interface ResponseInterceptorConfig<T = unknown> {
-  fulfilled?: (response: RequestResponse<T>) => unknown | Promise<unknown>;
+  fulfilled?: (response: RequestResponse<T>) => unknown;
   rejected?: (error: unknown) => unknown;
 }
 

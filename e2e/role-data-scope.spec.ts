@@ -255,9 +255,11 @@ test('角色页可以直接绑定权限组并按完整替换提交', async ({ pa
   const payload = (await request).postDataJSON() as {
     bindings: { expireAt: number; groupId: number }[];
   };
-  expect(payload.bindings.map((binding) => binding.groupId).toSorted()).toEqual(
-    [40, 41],
-  );
+  expect(
+    payload.bindings
+      .map((binding) => binding.groupId)
+      .toSorted((left, right) => left - right),
+  ).toEqual([40, 41]);
 });
 
 test('角色页可以设置角色的菜单可见性', async ({ page }) => {

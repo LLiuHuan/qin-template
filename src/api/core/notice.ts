@@ -159,7 +159,7 @@ const NoticeAPI = {
       NOTICE_BASE_URL,
       payload,
     );
-    return Number(result?.id ?? 0);
+    return result?.id ?? 0;
   },
 
   /** 删除一条通知公告。 / Delete one notice. */
@@ -177,7 +177,7 @@ const NoticeAPI = {
     const result = await requestClient.get<{ sort?: number }>(
       `${NOTICE_BASE_URL}/max-sort`,
     );
-    return Number(result?.sort ?? 0);
+    return result?.sort ?? 0;
   },
 
   /** 分页查询当前登录用户可见的消息。 / Page messages visible to the signed-in user. */
@@ -203,10 +203,10 @@ const NoticeAPI = {
       `${MY_NOTICE_BASE_URL}/unread`,
     );
     return {
-      letterCount: Number(result?.letterCount ?? 0),
-      noticeCount: Number(result?.noticeCount ?? 0),
-      notifyCount: Number(result?.notifyCount ?? 0),
-      total: Number(result?.total ?? 0),
+      letterCount: result?.letterCount ?? 0,
+      noticeCount: result?.noticeCount ?? 0,
+      notifyCount: result?.notifyCount ?? 0,
+      total: result?.total ?? 0,
     };
   },
 
@@ -221,7 +221,7 @@ const NoticeAPI = {
       `${MY_NOTICE_BASE_URL}/read-all`,
       { type },
     );
-    return { affected: Number(result?.affected ?? 0) };
+    return { affected: result?.affected ?? 0 };
   },
 };
 

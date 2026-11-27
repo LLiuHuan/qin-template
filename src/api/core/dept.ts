@@ -111,7 +111,7 @@ const DeptAPI = {
     const result = await requestClient.get<{ sort?: number }>(
       `${DEPT_BASE_URL}/max-sort`,
     );
-    return Number(result?.sort ?? 0);
+    return result?.sort ?? 0;
   },
 
   /** 读取完整部门关系树，用于上级部门选择。 */

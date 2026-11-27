@@ -110,8 +110,10 @@ function publishEvent(
   try {
     const activeChannel = channel;
     if (activeChannel) {
-      // Reflect.apply 避免把 BroadcastChannel 的单参数 API 误判成 Window.postMessage。
-      Reflect.apply(activeChannel.postMessage, activeChannel, [envelope]);
+      // channel 的类型就是 BroadcastChannel，不是 Window；unicorn 那条按 Window
+      // 规则要求 targetOrigin，对广播频道并不适用。
+      // oxlint-disable-next-line unicorn/require-post-message-target-origin
+      activeChannel.postMessage(envelope);
     }
   } catch {
     // 消息不可克隆或频道被浏览器关闭时仍尝试 storage 兼容通道。
