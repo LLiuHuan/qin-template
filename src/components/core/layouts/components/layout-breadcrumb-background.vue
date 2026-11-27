@@ -161,16 +161,20 @@ function handleSelect(item: BackgroundBreadcrumbItem, index: number) {
 
 .breadcrumb-transition-enter-active {
   transition:
-    transform 400ms cubic-bezier(0.76, 0, 0.24, 1),
-    opacity 400ms cubic-bezier(0.76, 0, 0.24, 1);
+    transform 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 320ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .breadcrumb-transition-leave-active {
   display: none;
 }
 
+/*
+ * 只做水平位移，不加 skewX：斜切会把相邻两个文字块的高低错开 1~2px，
+ * 切换页面时看起来像文字向上跳了一下。位移方向与胶囊箭头一致即可。
+ */
 .breadcrumb-transition-enter-from {
   opacity: 0;
-  transform: translateX(30px) skewX(-30deg);
+  transform: translateX(16px);
 }
 </style>

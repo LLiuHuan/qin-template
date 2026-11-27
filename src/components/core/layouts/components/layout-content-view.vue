@@ -4,7 +4,10 @@ import { onBeforeUnmount, ref, watch } from 'vue';
 import type { Component } from 'vue';
 import type { TransitionPresetType } from '@/utils/preference';
 import { QinIcon } from '@/components/core/base';
-import { navigationLoading } from '@/router/core/navigation-state';
+import {
+  navigationLoading,
+  navigationLoadingStartedAt,
+} from '@/router/core/navigation-state';
 import LayoutIframeView from './layout-iframe-view.vue';
 
 defineOptions({ name: 'LayoutContentView' });
@@ -36,31 +39,66 @@ const props = withDefaults(
   },
 );
 
+/** 导航耗时超过该值才展示遮罩，避免快速切换闪一下。 */
+const LOADING_DELAY = 120;
+/** 遮罩一旦出现至少保持该时长，避免"刚出现就消失"的抖动。 */
+const LOADING_MIN_VISIBLE = 320;
+
 const showLoading = ref(false);
-let loadingTimer: ReturnType<typeof setTimeout> | undefined;
+let delayTimer: ReturnType<typeof setTimeout> | undefined;
+let hideTimer: ReturnType<typeof setTimeout> | undefined;
+let shownAt = 0;
+
+function clearLoadingTimers() {
+  if (delayTimer) clearTimeout(delayTimer);
+  if (hideTimer) clearTimeout(hideTimer);
+  delayTimer = undefined;
+  hideTimer = undefined;
+}
+
+function revealLoading() {
+  delayTimer = undefined;
+  shownAt = Date.now();
+  showLoading.value = true;
+}
+
+function hideLoading() {
+  hideTimer = undefined;
+  shownAt = 0;
+  showLoading.value = false;
+}
 
 watch(
-  [navigationLoading, () => props.loading],
-  ([pending, loadingEnabled]) => {
-    if (loadingTimer) clearTimeout(loadingTimer);
-    loadingTimer = undefined;
+  [navigationLoading, navigationLoadingStartedAt, () => props.loading],
+  ([pending, startedAt, loadingEnabled]) => {
+    clearLoadingTimers();
 
     if (!pending || !loadingEnabled) {
-      showLoading.value = false;
+      if (!showLoading.value) return;
+      // 已经展示过就补足最短展示时长，否则立即隐藏。
+      const remaining = LOADING_MIN_VISIBLE - (Date.now() - shownAt);
+      if (remaining <= 0) {
+        hideLoading();
+        return;
+      }
+      hideTimer = setTimeout(hideLoading, remaining);
       return;
     }
 
-    // 快速路由切换不展示遮罩，避免界面产生不必要的闪烁。
-    loadingTimer = setTimeout(() => {
-      showLoading.value = true;
-    }, 120);
+    if (showLoading.value) return;
+    // 从导航开始计时：慢请求走了多久就少等多久，不重复叠加延迟。
+    const elapsed = startedAt > 0 ? Date.now() - startedAt : 0;
+    const wait = Math.max(0, LOADING_DELAY - elapsed);
+    if (wait === 0) {
+      revealLoading();
+      return;
+    }
+    delayTimer = setTimeout(revealLoading, wait);
   },
   { immediate: true },
 );
 
-onBeforeUnmount(() => {
-  if (loadingTimer) clearTimeout(loadingTimer);
-});
+onBeforeUnmount(clearLoadingTimers);
 </script>
 
 <template>

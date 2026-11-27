@@ -19,7 +19,7 @@ import LayoutBreadcrumbBackground from './layout-breadcrumb-background.vue';
 
 defineOptions({ name: 'LayoutBreadcrumb' });
 
-interface BreadcrumbItem {
+interface BreadcrumbCrumb {
   ellipsis?: boolean;
   icon?: string;
   path: string;
@@ -62,7 +62,7 @@ const breadcrumbs = computed(() => {
 
   return props.hideOnlyOne && items.length === 1 ? [] : items;
 });
-const visibleBreadcrumbs = computed<BreadcrumbItem[]>(() => {
+const visibleBreadcrumbs = computed<BreadcrumbCrumb[]>(() => {
   if (width.value >= 1200 || breadcrumbs.value.length <= 3) {
     return breadcrumbs.value;
   }
@@ -71,7 +71,7 @@ const visibleBreadcrumbs = computed<BreadcrumbItem[]>(() => {
     breadcrumbs.value[0],
     { ellipsis: true, path: '__ellipsis__', title: $t('breadcrumb.middle') },
     ...breadcrumbs.value.slice(-2),
-  ].filter((item): item is BreadcrumbItem => Boolean(item));
+  ].filter((item): item is BreadcrumbCrumb => Boolean(item));
 });
 
 function shouldShowRoute(routeRecord: RouteLocationMatched) {
@@ -84,7 +84,7 @@ function shouldShowRoute(routeRecord: RouteLocationMatched) {
 
 function createBreadcrumbItem(
   routeRecord: RouteLocationMatched,
-): BreadcrumbItem {
+): BreadcrumbCrumb {
   const rawTitle = String(routeRecord.meta.title ?? routeRecord.name ?? '');
   return {
     icon:
@@ -96,7 +96,7 @@ function createBreadcrumbItem(
   };
 }
 
-function handleSelect(item: BreadcrumbItem) {
+function handleSelect(item: BreadcrumbCrumb) {
   if (item.ellipsis) return;
   void router.push(item.path);
 }

@@ -12,6 +12,7 @@ import {
   findTopMenuByPath,
   normalizeMenus,
   pickNavigableMenu,
+  resolveActiveMenuContext,
 } from './layout-menu';
 
 interface LayoutNavigationProps {
@@ -172,20 +173,25 @@ export function useLayoutNavigation(
     dualExtraCloseTimer = undefined;
   }
 
+  /**
+   * 根据当前路由恢复菜单上下文。
+   *
+   * 菜单外页面（个人中心、异常页等 `isHide` 路由）不在一级菜单里，此时必须
+   * **保留上一次命中的上下文**：回落到第一个菜单会把侧栏切到无关分组，
+   * 若第一个菜单恰好没有子项还会整列消失。
+   */
   function restoreActiveMenuContext() {
-    const topMenu = findTopMenuByPath(
+    const context = resolveActiveMenuContext(
       resolvedMenus.value,
       activeMenuPath.value,
+      activeTopMenuPath.value,
+      activeRailMenuPath.value,
+      mode.isHeaderMixedNav.value,
     );
-    activeTopMenuPath.value =
-      topMenu?.path ?? resolvedMenus.value[0]?.path ?? '';
-
-    if (!mode.isHeaderMixedNav.value) return;
-    const railMenu = findTopMenuByPath(
-      topMenu?.children ?? [],
-      activeMenuPath.value,
-    );
-    activeRailMenuPath.value = railMenu?.path ?? '';
+    activeTopMenuPath.value = context.topPath;
+    if (mode.isHeaderMixedNav.value) {
+      activeRailMenuPath.value = context.railPath;
+    }
   }
 
   async function handleMenuSelect(
@@ -198,6 +204,7 @@ export function useLayoutNavigation(
 
     // 目录点击只负责展开或切换菜单上下文，不能隐式改变当前页面。
     // 仅在用户明确开启“自动激活子菜单”时才解析到首个叶子节点。
+    // 例外：目录与它的默认页同地址时，该地址本身就是这个目录的首页。
     if (menu.children?.length && !activateChild) return;
     const target = activateChild ? pickNavigableMenu(menu) : menu;
     emit('menuSelect', target);
@@ -219,7 +226,9 @@ export function useLayoutNavigation(
   }
 
   async function handleTopMenuSelect(path: string) {
-    const menu = findMenuByPath(resolvedMenus.value, path);
+    // 这里要的是一级菜单节点本身（需要它的 children 决定第二列内容），
+    // 不能用 findMenuByPath 的"最具体节点"，否则目录默认页会把目录顶掉。
+    const menu = findTopMenuByPath(resolvedMenus.value, path);
     if (!menu) return;
 
     if (/^https?:\/\//u.test(menu.path) && menu.openInNewWindow !== false) {
@@ -355,19 +364,12 @@ export function useLayoutNavigation(
         resolvedMenus.value,
         activeMenuPath.value,
       );
-      activeTopMenuPath.value =
-        topMenu?.path ?? resolvedMenus.value[0]?.path ?? '';
       if (topMenu && activeMenuPath.value !== topMenu.path) {
         lastActiveMenuByTop.set(topMenu.path, activeMenuPath.value);
       }
-
-      if (mode.isHeaderMixedNav.value) {
-        const railMenu = findTopMenuByPath(
-          topMenu?.children ?? [],
-          activeMenuPath.value,
-        );
-        activeRailMenuPath.value = railMenu?.path ?? '';
-      }
+      // 菜单外页面（个人中心、异常页等）不改变当前菜单上下文，
+      // 由 restoreActiveMenuContext 保留上一次命中的分组。
+      restoreActiveMenuContext();
     },
     { immediate: true },
   );

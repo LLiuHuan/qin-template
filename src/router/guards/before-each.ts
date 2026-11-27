@@ -26,7 +26,9 @@ export function setupBeforeEachGuard(router: Router): void {
     const { preferences } = useSettingStore();
     to.meta.loaded = hasLoadedPath(to.path);
     if (!to.meta.loaded && preferences.transition.progress) NProgress.start();
-    if (preferences.transition.loading) startNavigationLoading();
+    // 缓存命中的页面已经在内存里，不必再走一遍延迟遮罩。
+    if (!to.meta.loaded && preferences.transition.loading)
+      startNavigationLoading();
     return true;
   });
 }
