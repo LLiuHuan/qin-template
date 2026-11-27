@@ -11,7 +11,12 @@ interface RouteIdentities {
   paths: Set<string>;
 }
 
+/**
+ * 解析路由完整地址；空路径表示「父路由自身的首页」，解析结果等于父路由地址。
+ * Empty path marks the parent's own index page, so it resolves to the parent path.
+ */
 function resolveRoutePath(parentPath: string, path: string): string {
+  if (!path) return parentPath || '/';
   const fullPath = path.startsWith('/')
     ? path
     : `${parentPath.replace(/\/$/u, '')}/${path}`;
@@ -55,6 +60,8 @@ function validateAccessRoutes(
 ): void {
   const names = new Set<string>();
   const paths = new Set<string>();
+  /** 已经存在 index 子路由的父路径；同一父路由只允许一个 index 子路由。 */
+  const indexParents = new Set<string>();
   const reservedPaths = new Set(
     router
       .getRoutes()
@@ -74,8 +81,10 @@ function validateAccessRoutes(
     }
     names.add(route.name);
 
+    // 空路径只允许作为父路由的 index 子路由；顶层空路径仍然非法。
+    const isIndexPath = route.path === '' && Boolean(parentPath);
     if (
-      !route.path ||
+      (!route.path && !isIndexPath) ||
       route.path.trim() !== route.path ||
       route.path.startsWith('//') ||
       route.path.includes('\\') ||
@@ -87,9 +96,19 @@ function validateAccessRoutes(
       throw new Error(`Invalid access route path: ${route.path}`);
     }
     const normalizedPath = resolveRoutePath(parentPath, route.path);
-    if (paths.has(normalizedPath) || reservedPaths.has(normalizedPath)) {
+    // index 子路由（空路径）与父路由共享地址，这是 Vue Router 的合法写法，
+    // 不参与重复路径判定，但同一父路由只允许出现一次。
+    const isIndexRoute = Boolean(parentPath) && normalizedPath === parentPath;
+    if (isIndexRoute) {
+      if (indexParents.has(normalizedPath)) {
+        throw new Error(
+          `Duplicate index access route: ${normalizedPath} (route ${route.name})`,
+        );
+      }
+      indexParents.add(normalizedPath);
+    } else if (paths.has(normalizedPath) || reservedPaths.has(normalizedPath)) {
       throw new Error(
-        `Duplicate or reserved access route path: ${normalizedPath}`,
+        `Duplicate or reserved access route path: ${normalizedPath} (route ${route.name})`,
       );
     }
     paths.add(normalizedPath);

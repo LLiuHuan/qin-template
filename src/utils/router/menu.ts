@@ -48,6 +48,8 @@ function resolveMenuTitle(title: unknown): string {
 
 /** 将子路由的相对地址解析为可直接跳转的完整地址。 */
 function resolveRoutePath(parentPath: string, childPath: string): string {
+  // 空路径表示父路由自身的首页，菜单跳转地址就是父路由地址。
+  if (!childPath) return parentPath || '/';
   if (childPath.startsWith('/')) return childPath;
   const normalizedParent = parentPath.endsWith('/')
     ? parentPath.slice(0, -1)

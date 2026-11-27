@@ -55,6 +55,33 @@ describe('replaceAccessRoutes', () => {
     ).toThrowError('Invalid access route path');
   });
 
+  it('允许父目录挂一个 index 子路由，拒绝第二个', () => {
+    const { router } = createRouterStub();
+
+    expect(() =>
+      replaceAccessRoutes(router, [
+        route({
+          children: [route({ name: 'DashboardHome', path: '' })],
+          name: 'Dashboard',
+          path: '/dashboard',
+        }),
+      ]),
+    ).not.toThrow();
+
+    expect(() =>
+      replaceAccessRoutes(router, [
+        route({
+          children: [
+            route({ name: 'DashboardHome', path: '' }),
+            route({ name: 'DashboardHomeAlias', path: '' }),
+          ],
+          name: 'Dashboard',
+          path: '/dashboard',
+        }),
+      ]),
+    ).toThrowError('Duplicate index access route');
+  });
+
   it('替换注册失败时移除半成品并恢复上一套路由', () => {
     const options: { failOn?: string } = {};
     const { addRoute, registered, router } = createRouterStub(options);

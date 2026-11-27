@@ -1,10 +1,11 @@
 import type { RouteRecordRaw } from 'vue-router';
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   convertBackendRoutes,
   filterAccessibleRoutes,
+  generateAccessibleRoutes,
   mergeRoutesByName,
   normalizeRouteRedirects,
 } from '@/router/core/access-route-generator';
@@ -13,6 +14,10 @@ import {
   exampleRoutes,
   operationRoutes,
 } from '@/router/modules';
+
+vi.mock('@/api/core/menu', () => ({
+  default: { getMenusApi: vi.fn() },
+}));
 
 function route(value: Partial<RouteRecordRaw> & Pick<RouteRecordRaw, 'path'>) {
   return value as RouteRecordRaw;
@@ -525,5 +530,146 @@ describe('mixed 模式下后端菜单与本地示例路由共存', () => {
     ]) {
       expect(names.has(expected)).toBe(true);
     }
+  });
+});
+
+describe('后端目录与首页使用同一路由地址（V0052 真实载荷形态）', () => {
+  /** V0052 把 DashboardHome 的 route_path 也写成 /dashboard，与父目录完全一致。 */
+  const dashboardPayload = [
+    {
+      name: 'Dashboard',
+      path: '/dashboard',
+      component: 'BasicLayout',
+      meta: { title: '工作台', icon: 'lucide:layout-dashboard', order: 1 },
+      children: [
+        {
+          name: 'DashboardHome',
+          path: '/dashboard',
+          component: 'dashboard/index',
+          meta: { title: '工作台' },
+        },
+      ],
+    },
+  ];
+
+  function collectFullPaths(
+    routes: readonly RouteRecordRaw[],
+    parent = '',
+  ): string[] {
+    return routes.flatMap((item) => {
+      const path = String(item.path);
+      const fullPath =
+        (path.startsWith('/') || !parent
+          ? path
+          : `${parent.replace(/\/$/u, '')}/${path}`
+        ).replaceAll(/\/+/gu, '/') || '/';
+      return [fullPath, ...collectFullPaths(item.children ?? [], fullPath)];
+    });
+  }
+
+  it('把与父目录同地址的子路由收敛成 index 子路由', () => {
+    const routes = convertBackendRoutes(dashboardPayload);
+
+    expect(routes[0]?.path).toBe('/dashboard');
+    expect(routes[0]?.children).toHaveLength(1);
+    // 空路径 = 父路由自身的页面，注册时不会与父路由的 /dashboard 冲突。
+    expect(routes[0]?.children?.[0]?.path).toBe('');
+    expect(routes[0]?.children?.[0]?.name).toBe('DashboardHome');
+  });
+
+  it('mixed 合并后地址唯一，并且仍然保留 /dashboard/overview', () => {
+    const backend = convertBackendRoutes(dashboardPayload, true);
+    const merged = mergeRoutesByName(backend, [dashboardRoute]);
+    const paths = collectFullPaths(merged);
+
+    expect(paths.filter((path) => path === '/dashboard')).toHaveLength(1);
+    expect(paths).toContain('/dashboard/overview');
+    expect(merged).toHaveLength(1);
+  });
+
+  it('后端改名但地址不变时按路径兜底合并', () => {
+    const backend = convertBackendRoutes(
+      [
+        {
+          name: 'DashboardRenamed',
+          path: '/dashboard',
+          component: 'dashboard/index',
+          meta: { title: '工作台' },
+        },
+      ],
+      true,
+    );
+    const merged = mergeRoutesByName(backend, [dashboardRoute]);
+    const paths = collectFullPaths(merged);
+
+    expect(merged).toHaveLength(1);
+    expect(merged[0]?.name).toBe('DashboardRenamed');
+    expect(new Set(paths).size).toBe(paths.length);
+    expect(
+      merged[0]?.children?.some((item) => item.name === 'DashboardOverview'),
+    ).toBe(true);
+  });
+
+  it('mixed 模式跑完整生成流程后不再产生重复地址', async () => {
+    const { default: MenuAPI } = await import('@/api/core/menu');
+    vi.mocked(MenuAPI.getMenusApi).mockResolvedValue(dashboardPayload as never);
+
+    const routes = await generateAccessibleRoutes('mixed', ['admin']);
+    const paths = collectFullPaths(routes);
+    const names = routes.flatMap(function collect(item): string[] {
+      return [
+        ...(typeof item.name === 'string' ? [item.name] : []),
+        ...(item.children ?? []).flatMap(collect),
+      ];
+    });
+
+    expect(new Set(paths).size).toBe(paths.length);
+    expect(new Set(names).size).toBe(names.length);
+    expect(paths).toContain('/dashboard');
+    expect(paths).toContain('/dashboard/overview');
+  });
+
+  it('后端菜单构成 redirect 环时抛错，不把白屏留给运行时', async () => {
+    const { default: MenuAPI } = await import('@/api/core/menu');
+    vi.mocked(MenuAPI.getMenusApi).mockResolvedValue([
+      {
+        component: 'BasicLayout',
+        meta: { title: 'A' },
+        name: 'CycleA',
+        path: '/cycle-a',
+        redirect: '/cycle-b',
+      },
+      {
+        component: 'BasicLayout',
+        meta: { title: 'B' },
+        name: 'CycleB',
+        path: '/cycle-b',
+        redirect: '/cycle-a',
+      },
+    ] as never);
+
+    await expect(
+      generateAccessibleRoutes('backend', ['admin']),
+    ).rejects.toThrow(/Redirect cycle detected/u);
+  });
+
+  it('目录 redirect 指向自身（配合 index 子路由）不算环', async () => {
+    const { default: MenuAPI } = await import('@/api/core/menu');
+    vi.mocked(MenuAPI.getMenusApi).mockResolvedValue([
+      {
+        // 后端把目录与其首页写成同一个地址，转换后子路由会收敛成 index 子路由。
+        children: [
+          { component: 'dashboard/index', name: 'SelfIndex', path: '/self' },
+        ],
+        component: 'BasicLayout',
+        meta: { title: 'Self' },
+        name: 'SelfDir',
+        path: '/self',
+      },
+    ] as never);
+
+    await expect(
+      generateAccessibleRoutes('backend', ['admin']),
+    ).resolves.toBeTruthy();
   });
 });
