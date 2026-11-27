@@ -118,6 +118,9 @@
 
   --radius: 0.5rem;
 
+  /* 库主题层（src/theme）读它来对齐组件字号；运行时由 setting store 覆盖成用户偏好值。 */
+  --font-size-base: 16px;
+
   --background: #ffffff;
 
   /* 弹层统一使用轻遮罩，避免设置面板和确认弹窗显得过重。 */
