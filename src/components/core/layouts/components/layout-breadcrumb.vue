@@ -15,6 +15,7 @@ import {
   BreadcrumbSeparator,
 } from '@/components/ui/breadcrumb';
 import { $t, $te } from '@/locales';
+import { resolveBreadcrumbMatches } from '../hooks/use-breadcrumb-routes';
 import LayoutBreadcrumbBackground from './layout-breadcrumb-background.vue';
 
 defineOptions({ name: 'LayoutBreadcrumb' });
@@ -50,7 +51,10 @@ const router = useRouter();
 const { width } = useWindowSize();
 
 const breadcrumbs = computed(() => {
-  const items = route.matched.filter(shouldShowRoute).map(createBreadcrumbItem);
+  const matched = resolveBreadcrumbMatches(route, (path) =>
+    router.resolve({ path }),
+  );
+  const items = matched.filter(shouldShowRoute).map(createBreadcrumbItem);
 
   if (props.showHome && items[0]?.path !== '/') {
     items.unshift({

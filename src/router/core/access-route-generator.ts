@@ -182,6 +182,7 @@ function normalizeBackendMeta(
   const stringFields = ['activePath', 'icon', 'title'] as const;
   const optionalStringFields = ['iframeAllow', 'iframeSandbox'] as const;
   const booleanFields = [
+    'breadcrumbUseActivePath',
     'fixedTab',
     'hideChildrenInMenu',
     'hideInBreadcrumb',

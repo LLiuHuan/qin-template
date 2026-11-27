@@ -30,6 +30,7 @@ import LayoutMobileDrawer from '../components/layout-mobile-drawer.vue';
 import LayoutRail from '../components/layout-rail.vue';
 import LayoutTabbar from '../components/layout-tabbar.vue';
 import { useContentCache } from '../hooks/use-content-cache';
+import { useMaximizeEscape } from '../hooks/use-maximize-escape';
 import { useLayoutNavigation } from '../hooks/use-layout-navigation';
 import { useLayoutScroll } from '../hooks/use-layout-scroll';
 import { useLayoutMode } from '../hooks/use-layout-mode';
@@ -123,6 +124,12 @@ const { tabs } = storeToRefs(tabbarStore);
 const openTabPaths = computed(() => tabs.value.map((tab) => tab.key));
 const { cacheKeyFor, refresh: refreshContent } = useContentCache({
   openPaths: openTabPaths,
+});
+useMaximizeEscape({
+  enabled: computed(() => contentMaximized.value),
+  onEscape: () => {
+    contentMaximized.value = false;
+  },
 });
 const {
   currentLayout,

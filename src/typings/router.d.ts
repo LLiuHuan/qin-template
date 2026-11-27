@@ -35,6 +35,15 @@ declare module 'vue-router' {
     hideChildrenInMenu?: boolean;
     /** 激活菜单路径。 */
     activePath?: string;
+    /**
+     * 是否用 `activePath` 对应的路由层级生成面包屑。
+     *
+     * 典型场景：列表页 → 详情页，详情页不进菜单但希望面包屑显示「列表页 → 详情页」。
+     * 关闭时面包屑只按当前路由层级生成。
+     *
+     * @default false
+     */
+    breadcrumbUseActivePath?: boolean;
     /** 可访问角色。 */
     roles?: string[];
     /** 仅允许未登录用户访问，例如登录、注册和找回密码。 */
