@@ -30,12 +30,22 @@
     "src/views/system",
     "src/views/auth/register",
     "src/views/auth/forgot-password",
-    "e2e/account-profile.spec.ts"
+    "e2e/account-profile.spec.ts",
+    "e2e/layout-menu-context.spec.ts"
   ],
   "packageJsonPatch": {
     "scripts": {
       "upgrade": "node scripts/upgrade.mjs"
-    }
+    },
+    "removeScripts": [
+      "prepack",
+      "prepublishOnly",
+      "products:check",
+      "products:check:e2e",
+      "release:check",
+      "release:pack",
+      "create"
+    ]
   },
   "replacements": [
     {

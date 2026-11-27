@@ -127,6 +127,8 @@ const ALWAYS_EXCLUDE = [
   'packages',
   'playwright-report',
   'release',
+  'scripts/check-minimal.mjs',
+  'scripts/check-products.mjs',
   'scripts/create',
   'templates',
   'test',
@@ -311,6 +313,15 @@ async function readManifestChain(ui, seen = new Set()) {
         ...parentPatch.dependencies,
         ...manifest.packageJsonPatch?.dependencies,
       },
+      // 只属于模板仓库维护者的 npm scripts（prepack / prepublishOnly / products:check…）：
+      // 它们引用的脚本文件已经被 ALWAYS_EXCLUDE 排除，留着产物执行就会报找不到文件。
+      // 用独立的 removeScripts 而不是"整个 scripts 表覆盖"，这样子层新增的脚本不会被父层抹掉。
+      removeScripts: [
+        ...new Set([
+          ...(parentPatch.removeScripts ?? []),
+          ...(manifest.packageJsonPatch?.removeScripts ?? []),
+        ]),
+      ],
     },
     remove: [...new Set([...parentRemove, ...(manifest.remove ?? [])])],
     replacements: [...parentReplacements, ...(manifest.replacements ?? [])],
@@ -389,9 +400,12 @@ function sortRecord(record) {
 async function mergePackageJson(target, patch) {
   const manifestPath = join(target, 'package.json');
   const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
+  // `removeScripts` 是 manifest 的指令（要删掉哪些模板仓库专属脚本），不是 package.json 的字段，
+  // 所以先摘出来，最后再从合并结果里删掉对应 script。
+  const { removeScripts = [], ...packagePatch } = patch;
   const next = {
     ...manifest,
-    ...patch,
+    ...packagePatch,
     dependencies: { ...manifest.dependencies, ...patch.dependencies },
     devDependencies: {
       ...manifest.devDependencies,
@@ -399,6 +413,7 @@ async function mergePackageJson(target, patch) {
     },
     scripts: { ...manifest.scripts, ...patch.scripts },
   };
+  for (const name of removeScripts) delete next.scripts[name];
   for (const key of [
     'dependencies',
     'devDependencies',
