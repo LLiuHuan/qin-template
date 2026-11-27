@@ -204,6 +204,26 @@ async function checkDanglingReferences(target) {
   for (const name of ['upgrade', 'check', 'dev', 'build', 'test:e2e']) {
     if (!(name in scripts)) fail(`产物 package.json 缺少脚本 ${name}`);
   }
+  // 每个脚本都要能真的跑起来：它提到的 `node scripts/xxx.mjs` 必须存在，
+  // 它串联的 `pnpm run yyy` 必须在 scripts 里。
+  // 这条断言是通用的——`deps:check`、`minimal:check` 都曾同时漏掉"脚本文件不剪"
+  // 和"聚合脚本仍引用它"两种写法，靠维护名单盯不住。
+  for (const [name, command] of Object.entries(scripts)) {
+    for (const [, scriptPath] of String(command).matchAll(
+      /(?:^|[&;|]\s*)node\s+(scripts\/[\w./-]+\.mjs)/gu,
+    )) {
+      if (!existsSync(join(target, scriptPath))) {
+        fail(`产物脚本 ${name} 指向不存在的文件 ${scriptPath}`);
+      }
+    }
+    for (const [, reference] of String(command).matchAll(
+      /pnpm run ([\w:-]+)/gu,
+    )) {
+      if (!(reference in scripts)) {
+        fail(`产物脚本 ${name} 调用了不存在的脚本 ${reference}`);
+      }
+    }
+  }
   const templateMarker = productPackage.qinAdmin ?? {};
   if (templateMarker.template !== 'shadcn') {
     fail('产物 package.json 缺少 qinAdmin.template 标记');

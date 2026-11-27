@@ -127,6 +127,7 @@ const ALWAYS_EXCLUDE = [
   'packages',
   'playwright-report',
   'release',
+  'scripts/check-deps.mjs',
   'scripts/check-minimal.mjs',
   'scripts/check-products.mjs',
   'scripts/create',
@@ -414,6 +415,7 @@ async function mergePackageJson(target, patch) {
     scripts: { ...manifest.scripts, ...patch.scripts },
   };
   for (const name of removeScripts) delete next.scripts[name];
+  await dropUnrunnableScripts(target, next.scripts);
   for (const key of [
     'dependencies',
     'devDependencies',
@@ -424,6 +426,45 @@ async function mergePackageJson(target, patch) {
   }
   await writeFile(manifestPath, `${JSON.stringify(next, null, 2)}\n`);
   console.log('  ~ 合并 package.json');
+}
+
+/**
+ * 删掉"指向的文件没进产物"的脚本，以及其它脚本里对它们的引用。
+ *
+ * 模板仓库的 `package.json` 是一张总表，产物只带走其中一部分文件；`removeScripts`
+ * 靠人记着维护，每加一个仓库专属脚本就得同步一条，漏了就会在产物里留一个跑起来
+ * 报 `Cannot find module` 的命令（`deps:check`、`minimal:check` 都这么漏过）。这里
+ * 直接按"命令里提到的 `node scripts/xxx.mjs` 是否存在"兜底，比维护清单可靠。
+ *
+ * 还要清理引用链：`check` 这类聚合脚本写成 `a && pnpm run b && pnpm run c`，
+ * 删掉 `b` 之后聚合脚本仍会去调它而失败。所以第二遍把这类片段摘掉。
+ *
+ * 只处理 `node <相对路径>` 这一种形态：`pnpm run`/`vite`/`oxlint` 等由包管理器与
+ * 依赖提供，不需要产物里存在对应文件。
+ */
+async function dropUnrunnableScripts(target, scripts) {
+  for (const [name, command] of Object.entries(scripts)) {
+    const match = /^node\s+(scripts\/[\w./-]+\.mjs)$/u.exec(
+      String(command).trim(),
+    );
+    if (!match) continue;
+    if (await exists(join(target, match[1]))) continue;
+    delete scripts[name];
+    console.log(`  - 移除产物中不可运行的脚本 ${name}（缺 ${match[1]}）`);
+  }
+  // 第二遍：把聚合脚本里对"已不存在的脚本"的调用摘掉。
+  // 依据是"最终 scripts 里有没有这个名字"，这样 `removeScripts` 显式删掉的脚本
+  // 也能被一并清理，不必两处清单同步。
+  for (const [name, command] of Object.entries(scripts)) {
+    const segments = String(command).split(' && ');
+    const kept = segments.filter((segment) => {
+      const reference = /^pnpm run ([\w:-]+)$/u.exec(segment.trim());
+      return !reference || reference[1] in scripts;
+    });
+    if (kept.length === segments.length) continue;
+    scripts[name] = kept.join(' && ');
+    console.log(`  - 脚本 ${name} 不再调用已移除的命令`);
+  }
 }
 
 /** @param {string} command @param {string[]} args @param {string} cwd */

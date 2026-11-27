@@ -45,7 +45,9 @@
       "products:check:e2e",
       "release:check",
       "release:pack",
-      "create"
+      "create",
+      "minimal:check",
+      "deps:check"
     ]
   },
   "replacements": [
