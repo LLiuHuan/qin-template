@@ -35,7 +35,7 @@
     "access": "public"
   },
   "dependencies": {
-    "qin-admin-template": "^1.0.3"
+    "qin-admin-template": "^1.0.4"
   },
   "engines": {
     "node": "^20.19.0 || >=22.12.0"

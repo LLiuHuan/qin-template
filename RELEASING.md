@@ -9,9 +9,9 @@
 
 ## 版本策略
 
-- 版本号跟 **模板** 走，与 git tag 一一对应：`v1.4.0` ↔ `package.json` 的 `version: 1.4.0`。
-- 生成的项目会把自己是从哪一版生成的记在 `.qin-template.json`：包模式是 `qin-admin-template@1.4.0`，git 模式是 `master@3629b6f`。
-- 用户升级时对齐版本：`pnpm run upgrade --tag v1.4.0`（git）或 `pnpm add -D qin-admin-template@1.4.0 && pnpm run upgrade --from-package`（包）。
+- 版本号跟 **模板** 走，与 git tag 一一对应：`v1.0.4` ↔ `package.json` 的 `version: 1.0.4`。
+- 生成的项目会把自己是从哪一版生成的记在 `.qin-template.json`：包模式是 `qin-admin-template@1.0.4`，git 模式是 `master@<sha>`。
+- 用户升级时对齐版本：`pnpm run upgrade --tag v1.0.4`（git）或 `pnpm add -D qin-admin-template@1.0.4 && pnpm run upgrade --from-package`（包）。
 - SemVer 口径：
   - **major**：删/改模板文件路径、改契约（`templates/*/manifest.json` 的 `remove`/`replacements` 语义）、改 `.qin-template.json` 结构；
   - **minor**：新增页面/库/脚本能力（例如新增一个可选 UI 库、新增 `upgrade` 子命令）；
@@ -42,7 +42,7 @@ npm pack --pack-destination /tmp/prepub && tar tzf /tmp/prepub/*.tgz | grep -E "
 ## 发布步骤
 
 ```bash
-# 1. 升版本（会打 v1.4.0 tag 并提交）
+# 1. 升版本（会打 v1.0.4 tag 并提交）
 npm version minor -m "chore(release): %s"
 
 # 2. 发布模板包（含 src/ 与 templates/，离线升级靠它）
@@ -53,7 +53,7 @@ npm publish
 #    所以**只发模板包**也能让 CLI 用上新模板；只有当 CLI 自身逻辑变了才需要重发它。
 cd packages/create-qin-admin
 npm version patch -m "chore(release): create-qin-admin %s"
-npm pkg set dependencies.qin-admin-template="^1.4.0"
+npm pkg set dependencies.qin-admin-template="^1.0.4"
 npm publish
 
 # 4. 推代码与 tag
@@ -69,6 +69,7 @@ git push --follow-tags
 | 1.0.1 | 修复产物工具链版本漂移：注入的 UI 库改为「先按模板 lockfile 装、再 `pnpm add`」，避免 pnpm 全量重解析把 `oxlint` 等工具升到最新；顺带修 `layout-breadcrumb.vue` 的本地类型与组件重名（新版 oxlint 的 `no-redeclare` 会报错） |
 | 1.0.2 | 把模板 lockfile 预置进包内（npm 打包会剔除 lockfile，包模式生成时补回），彻底钉住产物依赖版本；`create-qin-admin@0.1.1` 启动前对齐 registry 上的最新模板，避免 npx 缓存用旧版生成 |
 | 1.0.3（CLI 0.1.1 已发布，无需重发） | 产物改为「工作台 + 组件演示」：去掉系统管理与运营概览、页面不再调用真实接口（只有登录走真实 API）；新增 `--api go`（后端语言层，产物带 `docs/backend.md`）；修面包屑切换页面时文字纵向抖动（`skewX` 去掉）；产物不再带 `.github`/`AGENTS.md`/`RELEASING.md` 等仓库专属文件 |
+| 1.0.4（CLI 0.1.3 已发布，无需重发） | 主题适配层改为跟随平台 token 实时变化（改主色/圆角/字号不再需要刷新，`--font-size-base` 从无到有、库字号与外壳统一）；修菜单上下文（菜单外页面不再清空第二列、父子同址子项可点）、路由遮罩闪烁、redirect 成环白屏、关页签后重新打开复用旧实例；面包屑支持 `meta.activePath` 与 `meta.breadcrumbUseActivePath`、最大化后 Esc 可还原；产物 `version` 改为中性起点 `0.1.0`（不再继承模板包版本）；生成器新增 `removeScripts` 指令并自动剔除产物里指向已剪枝文件的脚本；工程门禁新增 `deps:check`（lockfile 副本与 manifest 注入一致）、`minimal:check`（最小模板层产物断言）、`types:check`（`scripts/*.mjs` 的 JSDoc 类型检查），`oxlint` 启用 9 条 type-aware 规则 |
 
 > 模板包与 CLI 包的版本关系：`create-qin-admin` 用 `qin-admin-template: ^1.x`，所以**只发模板包**即可，CLI 包会自动用上新版；只有 CLI 自身逻辑变化时才需要重发 CLI。
 

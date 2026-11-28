@@ -1,6 +1,6 @@
 {
   "name": "qin-admin-template",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "Vue 3 中后台模板：平台外壳固定 shadcn-vue，业务页可按 UI 库生成（naive / element / antd / antdv-next / tdesign），自带 git 基线与离线升级",
   "keywords": [
     "admin",
