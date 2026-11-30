@@ -1,4 +1,4 @@
-import { readDesignTokens } from './tokens';
+import { fontSizeForLibrary, readDesignTokens } from './tokens';
 
 /**
  * ant-design-vue / antdv-next 的主题 token（两者的 token 名称一致）。
@@ -21,6 +21,7 @@ export function createAntdThemeTokens(): Record<string, number | string> {
     colorPrimary: tokens.primary,
     colorPrimaryActive: tokens.primaryPressed,
     colorPrimaryHover: tokens.primaryHover,
-    fontSize: tokens.fontSize,
+    // antd 默认正文 14px：跟随框架字号时只平移增减量，框架 16 时仍是 14。
+    fontSize: fontSizeForLibrary(14, tokens.fontSize),
   };
 }

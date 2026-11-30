@@ -5,6 +5,7 @@ export { useNaiveThemeOverrides } from './naive';
 export { applyTDesignTheme, createTDesignThemeVars } from './tdesign';
 export type { DesignTokens } from './tokens';
 export {
+  fontSizeForLibrary,
   mixHex,
   readCssColor,
   readCssVar,

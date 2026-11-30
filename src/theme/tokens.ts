@@ -10,6 +10,8 @@
  * ② 库自身的组件与 Tailwind 写的布局用同一套色值，不会出现"按钮是品牌蓝、边框是默认灰"。
  */
 
+import { ThemeDefaults } from '@/utils/preference/theme';
+
 /** 读取一个 CSS 变量；SSR / 未挂载时退回兜底值。 */
 export function readCssVar(name: string, fallback = ''): string {
   if (typeof document === 'undefined') return fallback;
@@ -37,6 +39,29 @@ export function readRadiusPx(fallback = 8): number {
   if (!value) return fallback;
   const rem = Number.parseFloat(value);
   return Number.isFinite(rem) ? Math.round(rem * 16) : fallback;
+}
+
+/** 库侧字号下限，兜住 `--font-size-base` 被写成 `1rem` 之类解析失败的值。 */
+const MIN_LIBRARY_FONT_SIZE = 10;
+
+/**
+ * 把框架字号换算成目标库自己的字号：`库默认值 + (框架字号 - 框架默认字号)`。
+ *
+ * 各库的默认正文字号并不相同：element / naive / antd / tdesign 都是 14px，而平台外壳
+ * 是 16px（`ThemeDefaults.fontSize`）。所以库侧**不能**直接套用框架字号，否则换库后
+ * 业务页整体大一号；库侧只跟随"用户相对框架默认值的增减量"。
+ *
+ * 例：element 默认 14px，框架默认 16px → 仍是 14px；框架调到 17px → 15px；
+ * 调到 15px → 13px。这样"调大一号"在两个体系里都是 +1px，而不是把 14 直接拉成 17。
+ */
+export function fontSizeForLibrary(
+  libraryBase: number,
+  frameworkFontSize: number,
+): number {
+  return Math.max(
+    MIN_LIBRARY_FONT_SIZE,
+    libraryBase + frameworkFontSize - ThemeDefaults.fontSize,
+  );
 }
 
 /** 把 hex 往黑/白混一点——多数库只给主色，hover/pressed 要自己算。 */
@@ -69,7 +94,10 @@ export interface DesignTokens {
   dangerPressed: string;
   /** 圆角像素值（`--radius`，rem → px）。 */
   radiusPx: number;
-  /** 正文字号（`--font-size-base`，缺省 16px，与 `ThemeDefaults.fontSize` 一致）。 */
+  /**
+   * **框架**正文字号（`--font-size-base`，缺省 16px，与 `ThemeDefaults.fontSize` 一致）。
+   * 库侧不要直接拿它当组件字号，用 `fontSizeForLibrary()` 换算成"库默认值 + 增减量"。
+   */
   fontSize: number;
 }
 
@@ -81,12 +109,14 @@ export interface DesignTokens {
 export function readDesignTokens(): DesignTokens {
   const primary = readCssColor('--primary', '#006be6');
   const danger = readCssColor('--destructive', '#e5484d');
-  const fontSize = Number.parseFloat(readCssVar('--font-size-base', '16'));
+  const fontSize = Number.parseFloat(
+    readCssVar('--font-size-base', String(ThemeDefaults.fontSize)),
+  );
   return {
     danger,
     dangerHover: mixHex(danger, 'white', 0.12),
     dangerPressed: mixHex(danger, 'black', 0.12),
-    fontSize: Number.isFinite(fontSize) ? fontSize : 16,
+    fontSize: Number.isFinite(fontSize) ? fontSize : ThemeDefaults.fontSize,
     primary,
     primaryHover: mixHex(primary, 'white', 0.12),
     primaryPressed: mixHex(primary, 'black', 0.12),

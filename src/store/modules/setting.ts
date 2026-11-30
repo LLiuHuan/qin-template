@@ -328,8 +328,9 @@ export const useSettingStore = defineStore(
       );
       root.style.setProperty('--ring', preferences.theme.primaryColor);
       root.style.setProperty('--radius', `${preferences.theme.radius}rem`);
-      // 字号有两处消费方：根字号驱动外壳的 rem，`--font-size-base` 供 src/theme 注入给 UI 库，
-      // 两者写同一个值，避免"外壳 16px、库组件 14px"这种默认就错位的情况。
+      // 字号有两处消费方：根字号驱动外壳的 rem，`--font-size-base` 供 src/theme 读取。
+      // 库侧不再直接采用该值，而是按"库默认值 + 相对框架默认值(16)的增减量"换算，
+      // 所以默认 16 时 element 仍是自己的 14，调到 17 时才是 15。
       root.style.setProperty(
         '--font-size-base',
         `${preferences.theme.fontSize}px`,

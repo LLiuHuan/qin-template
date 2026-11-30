@@ -12,7 +12,7 @@
 
 | 分类 | 数量 | 说明 |
 | --- | --- | --- |
-| **确认命中（功能/正确性）** | 8 | P0-1 ~ P0-4、P1-1 ~ P1-4 |
+| **确认命中（功能/正确性）** | 9 | P0-1 ~ P0-5（P0-5 由用户反馈倒推）、P1-1 ~ P1-4 |
 | **确认命中（工程质量）** | 5 | `check-deps.mjs`、minimal 进 CI、oxc 配对、运行时配置 hash、`scripts` 类型检查 |
 | **已等价实现**（vben 修了，我们本来就没这问题） | 18 | 请求刷新竞态、权限初始化竞态、偏好存储、页签 `%XX`、双列宽度等 |
 | **误报**（初判命中，实测不成立） | 2 | 页签拖拽偏移、500 页重试假死 |
@@ -50,7 +50,7 @@
 | 症状 | `ThemeDefaults.fontSize = 16`（`src/utils/preference/theme.ts:37`）只经 `root.style.fontSize = '16px'` 影响 **rem 工具类**；库组件拿到的是 14px。即①默认就不一致（外壳 16 / 库 14）；②用户把字号调到 15~22 时库侧毫无变化 |
 | 改法 | `src/style.css` 的 `:root` 加 `--font-size-base: 16px`；`applyStaticAppearance()` 里同步 `root.style.setProperty('--font-size-base', \`${preferences.theme.fontSize}px\`)`；`tokens.ts:84` 保留 fallback 兜底 |
 | 成本 | 0.25d（含 6 产物验证） |
-| **状态（2026-11-26 已修，且发现两个库的刻度问题）** | 变量与写入点已按上述改法落地（`tokens.ts` fallback 也改成 `16`，与外壳默认一致），新增 `tests/utils/theme-tokens.spec.ts` 锁住"库侧兜底 = 外壳默认 16"。**但实测只有 element 立即生效**：<br>• element：`--el-font-size-base` 是单一基准（库内 52 处引用），改 1 个变量即全局生效 ✅<br>• naive：`common` 是**整套固定刻度**（`fontSizeMini/Tiny 12`、`Small/Medium 14`、`Large 15`、`Huge 16`、`borderRadius 3`、`borderRadiusSmall 2`），按钮读 `fontSizeMedium`，只写 `fontSize` 无效 → 已改为以 `tokens.fontSize`/`tokens.radiusPx` 为基准**按比例展开整段刻度**<br>• tdesign：**根本没有 `--td-font-size-base` 这个变量**（库内 0 命中），组件消费 `--td-font-size-body-{large,medium,small}`（49/44/12 处）、`--td-font-size-title-large`（7 处）、`--td-font-size-headline-medium`（1 处），圆角消费 `--td-radius-{small,default,medium,large}`（111/30/17/4 处） → 已改为按比例写这整套变量<br>**修后实测**：默认 16px 基线下 naive 按钮 17.1px / tdesign 18.3px；把 `--font-size-base` 改 20px 后分别变 21.4px / 22.9px（等比跟随，不再是写死的 15/16px）。 |
+| **状态（2026-11-26 已修，且发现两个库的刻度问题）** | 变量与写入点已按上述改法落地（`tokens.ts` fallback 也改成 `16`，与外壳默认一致），新增 `tests/utils/theme-tokens.spec.ts` 锁住"库侧兜底 = 外壳默认 16"。**但实测只有 element 立即生效**：<br>• element：`--el-font-size-base` 是单一基准（库内 52 处引用），改 1 个变量即全局生效 ✅<br>• naive：`common` 是**整套固定刻度**（`fontSizeMini/Tiny 12`、`Small/Medium 14`、`Large 15`、`Huge 16`、`borderRadius 3`、`borderRadiusSmall 2`），按钮读 `fontSizeMedium`，只写 `fontSize` 无效 → 已改为以 `tokens.fontSize`/`tokens.radiusPx` 为基准**按比例展开整段刻度**<br>• tdesign：**根本没有 `--td-font-size-base` 这个变量**（库内 0 命中），组件消费 `--td-font-size-body-{large,medium,small}`（49/44/12 处）、`--td-font-size-title-large`（7 处）、`--td-font-size-headline-medium`（1 处），圆角消费 `--td-radius-{small,default,medium,large}`（111/30/17/4 处） → 已改为按比例写这整套变量<br>**修后实测**：默认 16px 基线下 naive 按钮 17.1px / tdesign 18.3px；把 `--font-size-base` 改 20px 后分别变 21.4px / 22.9px（等比跟随，不再是写死的 15/16px）。<br>⚠️ 这一步是**等比缩放**，会让库组件比库默认大一圈，已被 P0-5 改成"平移增减量"；此处数字仅作当时记录。 |
 
 ### P0-3 菜单父子同 path → 子菜单项点击无反应
 
@@ -76,6 +76,17 @@
 | 改法 | `:358` 改 `if (topMenu) activeTopMenuPath.value = topMenu.path;`（否则保留上一次，`:352` 已有 `lastActiveMenuByTop` 可复用）；`:369` 同样 `if (!railMenu) return;`；`restoreActiveMenuContext():176-190` 去掉 `?? resolvedMenus[0]?.path` 兜底 |
 | 成本 | 0.5d（含 e2e：在 `/account/profile` 下断言侧栏仍在） |
 | **状态（2026-11-27 已修）** | 把这段判断从 hook 里抽成纯函数 `resolveActiveMenuContext(menus, activePath, currentTopPath, currentRailPath, useRail)` 放进 `layout-menu.ts`（可单测），规则：命中就更新、未命中**保留上一次**、只有上次的分组已不存在（权限变化导致菜单重建）才回落到第一个。hook 的 watch 与 `restoreActiveMenuContext` 统一走它。**e2e**：`布局菜单上下文 e2e` 的「双列布局下打开菜单外页面，第二列仍保留上一分组」修复前失败、修复后通过。 |
+
+### P0-5 库侧字号按绝对值跟随 → 换库后业务页整体大一号
+
+| 项 | 内容 |
+| --- | --- |
+| 来源 | 用户反馈（不是 vben 对比项）：P0-2 修好后库侧字号变成直接套框架值，用户指出"文字太大了，原本默认的就挺好"。 |
+| 症状（用户反馈） | 平台外壳默认根字号 16px，而 element / naive / antd / tdesign 的默认正文都是 14px。P0-2 修好后库侧改成直接采用 `tokens.fontSize`，于是框架 16px 时库组件被拉到 16/17/18px，"比库原本的默认大一圈"；把框架调到 22px 时 element 正文直接变 22px。 |
+| 期望 | 框架 16（默认）时各库保持自己的 14；框架 +1 → 库 +1；框架 -1 → 库 -1。 |
+| 改法 | `src/theme/tokens.ts` 新增 `fontSizeForLibrary(libraryBase, frameworkFontSize)`：`库默认值 + 框架字号 - ThemeDefaults.fontSize`，并带 10px 下限。各库整套刻度**平移**而不是等比缩放：naive 的 6 档、element 的 `--el-font-size-{extra-small,small,base,medium,large,extra-large}`（12/13/14/16/18/20）、tdesign 的 7 档 body/title/headline、antd 的 `token.fontSize`（基准 14）。 |
+| 实测（playwright 探针，改项目 `src/preferences.json` 的 `theme.fontSize` 后重载） | element：框架 16 → `--el-font-size-base` 14px；17 → 15px；15 → 13px；22 → 20px。naive：框架 16 → `fontSizeMedium` 14px；17 → 15px；15 → 13px；22 → 20px（登录页 `NInput size="large"` 16 → 17px）。外壳仍按 rem 缩放（html 16→22px）。 |
+| 已知边界 | ① element 的 `ElInput size="large"/"small"` 在库 CSS 里写死 `font-size:14px/12px`（`.el-input--large{font-size:14px}`），不读 `--el-font-size-*`，所以大号输入框在框架 16/17 时都停在 14px；要跟随需在 `templates/element/files/src/App.vue` 之外再加一层覆盖，本次未做。② 外壳里用 Tailwind 任意值写死的字（如登录品牌面板 `text-[36px]`、`text-[14px]`）不随偏好变化，这是外壳设计稿的固定排版。③ `ElTag size="small"` 同理停在 12px。 |
 
 ### P1-1 路由 loading 缺最短展示 + 不跳过已加载页
 

@@ -2,7 +2,7 @@ import type { MaybeRefOrGetter } from 'vue';
 
 import { computed, toValue } from 'vue';
 
-import { readDesignTokens } from './tokens';
+import { fontSizeForLibrary, readDesignTokens } from './tokens';
 
 /**
  * naive-ui 的主题注入（ARCHITECTURE.md §3.5）。
@@ -29,18 +29,22 @@ import { readDesignTokens } from './tokens';
  * naive 的 `common` 里字号/圆角是一整套**固定刻度**，不是单一基准值：
  * `fontSizeMini/Tiny 12`、`Small/Medium 14`、`Large 15`、`Huge 16`、`borderRadius 3`、
  * `borderRadiusSmall 2`。只写 `fontSize` 改不到按钮（它读 `fontSizeMedium`），
- * 所以这里以 `tokens.fontSize` / `tokens.radiusPx` 为基准按默认比例整体缩放。
+ * 所以这里把每个默认值按"库默认值 + 框架增减量"平移（见 `fontSizeForLibrary()`）；
+ * 圆角仍按 `tokens.radiusPx` 与默认值的比例缩放。
+ *
+ * 刻度**逐项显式写**而不是 `Object.fromEntries` 展开：`naive.ts` 刻意不依赖 naive-ui 的
+ * 类型（模板默认产物不装它），所以返回对象的形状就是类型来源，用展开会把键抹成
+ * `Record<string, string>` 而丢掉 `fontSizeMedium` 这类具体键，产物里接手写类型时会失配。
  */
-const NAIVE_BASE_FONT_SIZE = 14;
-const NAIVE_BASE_RADIUS = 3;
-const NAIVE_FONT_SCALE = {
-  fontSizeMini: 12 / NAIVE_BASE_FONT_SIZE,
-  fontSizeTiny: 12 / NAIVE_BASE_FONT_SIZE,
-  fontSizeSmall: 14 / NAIVE_BASE_FONT_SIZE,
-  fontSizeMedium: 14 / NAIVE_BASE_FONT_SIZE,
-  fontSizeLarge: 15 / NAIVE_BASE_FONT_SIZE,
-  fontSizeHuge: 16 / NAIVE_BASE_FONT_SIZE,
+const NAIVE_FONT_SIZES = {
+  fontSizeMini: 12,
+  fontSizeTiny: 12,
+  fontSizeSmall: 14,
+  fontSizeMedium: 14,
+  fontSizeLarge: 15,
+  fontSizeHuge: 16,
 } as const;
+const NAIVE_BASE_RADIUS = 3;
 
 export function useNaiveThemeOverrides(
   isDark: MaybeRefOrGetter<boolean>,
@@ -51,12 +55,8 @@ export function useNaiveThemeOverrides(
     void toValue(isDark);
     if (appearance !== undefined) void toValue(appearance);
     const tokens = readDesignTokens();
-    const fontSizes = Object.fromEntries(
-      Object.entries(NAIVE_FONT_SCALE).map(([name, ratio]) => [
-        name,
-        `${roundToPixel(tokens.fontSize * ratio)}px`,
-      ]),
-    );
+    const font = (base: number) =>
+      `${fontSizeForLibrary(base, tokens.fontSize)}px`;
     return {
       common: {
         borderRadius: `${tokens.radiusPx}px`,
@@ -64,8 +64,13 @@ export function useNaiveThemeOverrides(
         errorColor: tokens.danger,
         errorColorHover: tokens.dangerHover,
         errorColorPressed: tokens.dangerPressed,
-        fontSize: `${tokens.fontSize}px`,
-        ...fontSizes,
+        fontSize: font(NAIVE_FONT_SIZES.fontSizeMedium),
+        fontSizeHuge: font(NAIVE_FONT_SIZES.fontSizeHuge),
+        fontSizeLarge: font(NAIVE_FONT_SIZES.fontSizeLarge),
+        fontSizeMedium: font(NAIVE_FONT_SIZES.fontSizeMedium),
+        fontSizeMini: font(NAIVE_FONT_SIZES.fontSizeMini),
+        fontSizeSmall: font(NAIVE_FONT_SIZES.fontSizeSmall),
+        fontSizeTiny: font(NAIVE_FONT_SIZES.fontSizeTiny),
         primaryColor: tokens.primary,
         primaryColorHover: tokens.primaryHover,
         primaryColorPressed: tokens.primaryPressed,

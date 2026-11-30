@@ -65,3 +65,5 @@ templates/
 | tdesign-vue-next | 写回 `--td-brand-color` 等 CSS 变量到 `:root`；暗色切 `html` 的 `theme-mode="dark"` | `src/theme/tdesign.ts` + `templates/tdesign/files/src/App.vue` |
 
 所有库的产物**外壳完全一致**（菜单/布局/标签页/设置面板都是 shadcn），差别只在业务页面用的控件与控件外观；业务页的配色/圆角跟随平台 token，不额外维护第二套色板。
+
+字号不按绝对值对齐：各库默认正文 14px、外壳 16px，库侧只跟随框架的增减量（`fontSizeForLibrary()`：框架 16 → 库 14，框架 17 → 库 15），整套刻度一起平移，具体见 [`src/theme/README.md`](../src/theme/README.md) 的"字号跟随策略"。

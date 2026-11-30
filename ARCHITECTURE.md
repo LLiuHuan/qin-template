@@ -96,10 +96,11 @@ M0–M2 期间实现过一套 `src/ui/` 契约层（14 个 `App*` 组件 + shadc
 | `src/theme/naive.ts` | `useNaiveThemeOverrides()` → naive `themeOverrides` | naive 产物 |
 | `src/theme/element.ts` | `applyElementTheme()` → 写 `--el-*` 变量 | element 产物 |
 
-细节与接法见 [`src/theme/README.md`](src/theme/README.md)。两条约束：
+细节与接法见 [`src/theme/README.md`](src/theme/README.md)。三条约束：
 
 - token 只从 `style.css` 读，不在 TS 里维护第二份色值。
 - 库不认的颜色格式（`oklch()` / `color-mix()`）由 `readCssColor` 统一兜底。
+- **字号不做绝对值对齐**：各库默认正文都是 14px，外壳是 16px，库侧只跟随 `fontSizeForLibrary()` 算出的"库默认值 + 框架增减量"（框架 16 → element 14，框架 17 → element 15），否则换库后业务页会整体大一号。
 
 ## 5. 生成器（M3，已实现）
 

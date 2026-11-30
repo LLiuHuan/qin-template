@@ -1,4 +1,4 @@
-import { readDesignTokens } from './tokens';
+import { fontSizeForLibrary, readDesignTokens } from './tokens';
 
 /**
  * tdesign-vue-next 的主题注入。
@@ -10,22 +10,21 @@ import { readDesignTokens } from './tokens';
  * 两个必须注意的点（2026-11-26 实测）：
  * ① **字号没有 `--td-font-size-base` 这个变量**（库内 0 命中）。组件实际消费的是
  *    `--td-font-size-body-{large,medium,small}`、`--td-font-size-title-large`、
- *    `--td-font-size-headline-medium` 这组成体系的刻度，所以按比例逐个写。
+ *    `--td-font-size-headline-medium` 这组成体系的刻度，所以按每个默认值逐个平移
+ *    （库默认值 + 框架增减量，见 `fontSizeForLibrary()`；框架 16 时仍是 TDesign 的 14）。
  * ② 圆角同理：组件消费 `--td-radius-{small,default,medium,large}`，`--td-radius-default`
  *    用得最多（111 处），其余也要跟着缩放，否则"按钮圆了、输入框还是 3px"。
  */
 
-/** TDesign 默认刻度（`es/style/index.css`）——用作等比缩放的基准。 */
-const TD_BASE_FONT_SIZE = 14;
-const TD_FONT_SCALES: readonly (readonly [string, number, number])[] = [
-  // [变量名, 默认 px, 相对 body-medium(14) 的比例基准]
-  ['--td-font-size-body-small', 12, 12],
-  ['--td-font-size-body-medium', 14, 14],
-  ['--td-font-size-body-large', 16, 16],
-  ['--td-font-size-title-small', 14, 14],
-  ['--td-font-size-title-medium', 16, 16],
-  ['--td-font-size-title-large', 18, 18],
-  ['--td-font-size-headline-medium', 28, 28],
+/** TDesign 默认字号刻度（`es/style/index.css`）——平移的基准。 */
+const TD_FONT_SIZES: readonly (readonly [string, number])[] = [
+  ['--td-font-size-body-small', 12],
+  ['--td-font-size-body-medium', 14],
+  ['--td-font-size-body-large', 16],
+  ['--td-font-size-title-small', 14],
+  ['--td-font-size-title-medium', 16],
+  ['--td-font-size-title-large', 18],
+  ['--td-font-size-headline-medium', 28],
 ];
 const TD_BASE_RADIUS = 3;
 const TD_RADIUS_SCALES: readonly (readonly [string, number])[] = [
@@ -38,7 +37,6 @@ const TD_RADIUS_SCALES: readonly (readonly [string, number])[] = [
 
 export function createTDesignThemeVars(): Record<string, string> {
   const tokens = readDesignTokens();
-  const fontScale = tokens.fontSize / TD_BASE_FONT_SIZE;
   const radiusScale = tokens.radiusPx / TD_BASE_RADIUS;
   const vars: Record<string, string> = {
     '--td-brand-color': tokens.primary,
@@ -47,8 +45,8 @@ export function createTDesignThemeVars(): Record<string, string> {
     '--td-brand-color-hover': tokens.primaryHover,
     '--td-error-color': tokens.danger,
   };
-  for (const [name, defaultPx] of TD_FONT_SCALES) {
-    vars[name] = `${roundToPixel(defaultPx * fontScale)}px`;
+  for (const [name, defaultPx] of TD_FONT_SIZES) {
+    vars[name] = `${fontSizeForLibrary(defaultPx, tokens.fontSize)}px`;
   }
   for (const [name, defaultPx] of TD_RADIUS_SCALES) {
     vars[name] = `${roundToPixel(defaultPx * radiusScale)}px`;
