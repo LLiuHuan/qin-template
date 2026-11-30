@@ -20,6 +20,9 @@ import { fileURLToPath } from 'node:url';
  * 3. `templates/minimal` 的 `remove` / `replacements` 指向的文件或文本已不存在。
  *    生成器只做字面替换、不做断言，改完仓库代码后这些条目会静默变成空操作，
  *    产物于是留着本该被剪掉的页面、或者缺一条语言 key。
+ * 4. `create-qin-admin` 对模板包的依赖范围装不上模板包的当前版本。两个包的版本号
+ *    不需要一致（CLI 只有入口脚本变了才发），但发布顺序会坑人：模板 1.0.4 还没发
+ *    就先发依赖 `^1.0.4` 的 CLI，`npx create-qin-admin` 会在 registry 上解析失败。
  *
  * 只读、零依赖：版本区间用正则比较，不引入 semver。
  */
@@ -29,6 +32,10 @@ const TEMPLATES_ROOT = join(REPO_ROOT, 'templates');
 const ROOT_LOCKFILE = join(REPO_ROOT, 'pnpm-lock.yaml');
 const PACKAGED_LOCKFILE = join(REPO_ROOT, 'scripts/create/pnpm-lock.yaml');
 const MINIMAL_MANIFEST = join(TEMPLATES_ROOT, 'minimal/manifest.json');
+const CLI_PACKAGE = join(REPO_ROOT, 'packages/create-qin-admin/package.json');
+const CLI_ENTRY = join(REPO_ROOT, 'packages/create-qin-admin/index.mjs');
+/** CLI 转发给模板包的那个入口：模板包必须带着它，否则 CLI 装上也跑不起来。 */
+const GENERATOR_ENTRY = 'scripts/create/index.mjs';
 
 /** 运行时产物目录：生成器执行时本来就可能不存在，缺失不算错误。 */
 const OPTIONAL_REMOVE_ENTRIES = new Set([
@@ -330,12 +337,121 @@ function checkPinnedToolchain(rootPackageJson) {
   }
 }
 
+/**
+ * 断言 7：`create-qin-admin` 的模板依赖范围必须覆盖模板包当前版本。
+ *
+ * 两个包的版本号**不需要**对齐：模板每次修 bug 都发，CLI 只有 148 行的入口脚本变了才发，
+ * 而且它运行时会自己去 registry 取 latest 模板（`packages/create-qin-admin/index.mjs`），
+ * 所以 `CLI 0.1.3 + 模板 1.0.4` 是正常组合。
+ *
+ * 真正会坑人的是发布顺序：模板 1.0.4 还没发就先发依赖 `^1.0.4` 的 CLI，
+ * `npx create-qin-admin` 在 registry 上解析不到就装不上；模板跳到 2.0.0 时
+ * 老的 `^1.x` 也不再覆盖。这两件事都只在发布后才炸，所以在这里挡。
+ */
+function parseVersionRange(range) {
+  const trimmed = String(range).trim();
+  const caret = /^\^(\d+)\.(\d+)\.(\d+)/u.exec(trimmed);
+  if (caret) {
+    const [major, minor, patch] = caret.slice(1).map(Number);
+    // ^1.2.3 = >=1.2.3 <2.0.0；^0.2.3 = >=0.2.3 <0.3.0；^0.0.3 = >=0.0.3 <0.0.4
+    return (version) => {
+      if (version.major !== major) return false;
+      if (major > 0) return true;
+      if (version.minor !== minor) return false;
+      return minor > 0 || version.patch === patch;
+    };
+  }
+  const tilde = /^~(\d+)\.(\d+)\.(\d+)/u.exec(trimmed);
+  if (tilde) {
+    const [major, minor, patch] = tilde.slice(1).map(Number);
+    return (version) =>
+      version.major === major &&
+      version.minor === minor &&
+      version.patch >= patch;
+  }
+  const exact = /^(\d+)\.(\d+)\.(\d+)$/u.exec(trimmed);
+  if (exact) {
+    const [major, minor, patch] = exact.slice(1).map(Number);
+    return (version) =>
+      version.major === major &&
+      version.minor === minor &&
+      version.patch === patch;
+  }
+  return undefined;
+}
+
+function toVersion(text) {
+  const match = /^(\d+)\.(\d+)\.(\d+)/u.exec(String(text).trim());
+  if (!match) return undefined;
+  const [major, minor, patch] = match.slice(1).map(Number);
+  return { major, minor, patch };
+}
+
+async function checkCliDependency(rootPackageJson) {
+  if (!existsSync(CLI_PACKAGE) || !existsSync(CLI_ENTRY)) {
+    fail(
+      'create-qin-admin',
+      '缺少 packages/create-qin-admin/{package.json,index.mjs}',
+    );
+    return;
+  }
+
+  const templateName = rootPackageJson.name;
+  const templateVersion = toVersion(rootPackageJson.version);
+  const cli = await readJson(CLI_PACKAGE);
+  const declaredRange = cli.dependencies?.[templateName];
+
+  if (!templateVersion) {
+    fail(
+      'create-qin-admin',
+      `根 package.json 的 version 无法解析：${rootPackageJson.version}`,
+    );
+    return;
+  }
+  if (!declaredRange) {
+    fail(
+      'create-qin-admin',
+      `dependencies 里缺少 ${templateName}（CLI 靠它找生成器）`,
+    );
+  } else {
+    const covers = parseVersionRange(declaredRange);
+    if (!covers) {
+      fail(
+        'create-qin-admin',
+        `无法解析 ${templateName} 的依赖范围 ${declaredRange}（只支持 ^ / ~ / 精确版本）`,
+      );
+    } else if (!covers(templateVersion)) {
+      fail(
+        'create-qin-admin',
+        `依赖范围 ${declaredRange} 不覆盖模板包当前版本 ${rootPackageJson.version}：` +
+          '先发模板包再发 CLI，或把范围抬到能覆盖当前版本',
+      );
+    }
+  }
+
+  // 模板包必须真的带着生成器入口，否则 CLI 转发参数时会 MODULE_NOT_FOUND。
+  if (!existsSync(join(REPO_ROOT, GENERATOR_ENTRY))) {
+    fail('create-qin-admin', `模板包缺少生成器入口 ${GENERATOR_ENTRY}`);
+  }
+
+  // CLI 里硬编码了包名做 require.resolve 与 registry 查询，改名时必须同步改这里。
+  const entry = await readFile(CLI_ENTRY, 'utf8');
+  const declaredName = /const PACKAGE_NAME = '([^']+)'/u.exec(entry)?.[1];
+  if (declaredName && declaredName !== templateName) {
+    fail(
+      'create-qin-admin',
+      `index.mjs 里的 PACKAGE_NAME 是 ${declaredName}，与根 package.json 的 name ${templateName} 不一致`,
+    );
+  }
+}
+
 async function main() {
   const rootPackageJson = await readJson(join(REPO_ROOT, 'package.json'));
   await checkLockfile();
   await checkTemplateDependencies(rootPackageJson);
   await checkMinimalManifest();
   checkPinnedToolchain(rootPackageJson);
+  await checkCliDependency(rootPackageJson);
   if (existsSync(ROOT_LOCKFILE)) {
     await checkPackageLockAgreement(rootPackageJson);
   }

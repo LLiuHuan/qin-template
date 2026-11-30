@@ -48,12 +48,14 @@ npm version minor -m "chore(release): %s"
 # 2. 发布模板包（含 src/ 与 templates/，离线升级靠它）
 npm publish
 
-# 3. 发布 create-qin-admin（先把它对模板包的依赖范围抬到新版本）
+# 3. 发布 create-qin-admin（仅当 CLI 自身逻辑变了才需要；纯模板改动跳过这步）
 #    注意：CLI 用 `qin-admin-template: ^1.x` 且启动时会对齐 registry 上的 latest，
-#    所以**只发模板包**也能让 CLI 用上新模板；只有当 CLI 自身逻辑变了才需要重发它。
+#    所以**只发模板包**也能让 CLI 用上新模板。
+#    顺序不能反：先发模板、再发 CLI，否则新范围在 registry 上解析不到
+#    （`pnpm run deps:check` 会断言"CLI 的依赖范围覆盖模板当前版本"，发之前就会红）。
 cd packages/create-qin-admin
 npm version patch -m "chore(release): create-qin-admin %s"
-npm pkg set dependencies.qin-admin-template="^1.0.4"
+npm pkg set dependencies.qin-admin-template="^1.0.4"   # 与根 package.json 的 version 对齐
 npm publish
 
 # 4. 推代码与 tag
@@ -69,9 +71,9 @@ git push --follow-tags
 | 1.0.1 | 修复产物工具链版本漂移：注入的 UI 库改为「先按模板 lockfile 装、再 `pnpm add`」，避免 pnpm 全量重解析把 `oxlint` 等工具升到最新；顺带修 `layout-breadcrumb.vue` 的本地类型与组件重名（新版 oxlint 的 `no-redeclare` 会报错） |
 | 1.0.2 | 把模板 lockfile 预置进包内（npm 打包会剔除 lockfile，包模式生成时补回），彻底钉住产物依赖版本；`create-qin-admin@0.1.1` 启动前对齐 registry 上的最新模板，避免 npx 缓存用旧版生成 |
 | 1.0.3（CLI 0.1.1 已发布，无需重发） | 产物改为「工作台 + 组件演示」：去掉系统管理与运营概览、页面不再调用真实接口（只有登录走真实 API）；新增 `--api go`（后端语言层，产物带 `docs/backend.md`）；修面包屑切换页面时文字纵向抖动（`skewX` 去掉）；产物不再带 `.github`/`AGENTS.md`/`RELEASING.md` 等仓库专属文件 |
-| 1.0.4（CLI 0.1.3 已发布，无需重发） | 主题适配层改为跟随平台 token 实时变化（改主色/圆角/字号不再需要刷新，`--font-size-base` 从无到有、库字号与外壳统一）；修菜单上下文（菜单外页面不再清空第二列、父子同址子项可点）、路由遮罩闪烁、redirect 成环白屏、关页签后重新打开复用旧实例；面包屑支持 `meta.activePath` 与 `meta.breadcrumbUseActivePath`、最大化后 Esc 可还原；产物 `version` 改为中性起点 `0.1.0`（不再继承模板包版本）；生成器新增 `removeScripts` 指令并自动剔除产物里指向已剪枝文件的脚本；工程门禁新增 `deps:check`（lockfile 副本与 manifest 注入一致）、`minimal:check`（最小模板层产物断言）、`types:check`（`scripts/*.mjs` 的 JSDoc 类型检查），`oxlint` 启用 9 条 type-aware 规则 |
+| 1.0.4（CLI 需发 0.1.4） | 主题适配层改为跟随平台 token 实时变化（改主色/圆角/字号不再需要刷新，`--font-size-base` 从无到有、库字号与外壳统一）；修菜单上下文（菜单外页面不再清空第二列、父子同址子项可点）、路由遮罩闪烁、redirect 成环白屏、关页签后重新打开复用旧实例；面包屑支持 `meta.activePath` 与 `meta.breadcrumbUseActivePath`、最大化后 Esc 可还原；产物 `version` 改为中性起点 `0.1.0`（不再继承模板包版本）；生成器新增 `removeScripts` 指令并自动剔除产物里指向已剪枝文件的脚本；工程门禁新增 `deps:check`（lockfile 副本与 manifest 注入一致）、`minimal:check`（最小模板层产物断言）、`types:check`（`scripts/*.mjs` 的 JSDoc 类型检查），`oxlint` 启用 9 条 type-aware 规则。**CLI 0.1.4 同时修了「registry 下载的模板包不校验生成器入口」的问题**，并新增门禁断言「CLI 的模板依赖范围必须覆盖模板当前版本」 |
 
-> 模板包与 CLI 包的版本关系：`create-qin-admin` 用 `qin-admin-template: ^1.x`，所以**只发模板包**即可，CLI 包会自动用上新版；只有 CLI 自身逻辑变化时才需要重发 CLI。
+> 模板包与 CLI 包的版本关系：`create-qin-admin` 用 `qin-admin-template: ^1.x`，所以**只发模板包**即可，CLI 包会自动用上新版；只有 CLI 自身逻辑变化时才需要重发 CLI。两个包的版本号**不要求对齐**（模板每次修 bug 都发，CLI 几个月才动一次），但发布顺序必须是**先模板、后 CLI**，否则 `^1.0.4` 在 registry 上解析不到。这条顺序由 `pnpm run deps:check` 兜底。
 
 ## 包名被占用怎么办
 
