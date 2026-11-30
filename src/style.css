@@ -118,7 +118,7 @@
 
   --radius: 0.5rem;
 
-  /* 库主题层（src/theme）读它来对齐组件字号；运行时由 setting store 覆盖成用户偏好值。 */
+  /* 框架字号；src/theme 以它为基准换算成各库的"库默认值 + 增减量"。运行时由 setting store 覆盖。 */
   --font-size-base: 16px;
 
   --background: #ffffff;
@@ -262,7 +262,16 @@ html.dark {
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border;
+  }
+
+  /*
+   * 焦点可见样式统一在这里定义，避免各组件各自用 UA 的 `outline: auto`
+   * 叠加出粗边框与浅色外圈（浏览器默认焦点环用系统强调色，与品牌色不一致）。
+   */
+  :focus-visible {
+    outline: 2px solid color-mix(in oklab, var(--ring) 60%, transparent);
+    outline-offset: 2px;
   }
 
   body {

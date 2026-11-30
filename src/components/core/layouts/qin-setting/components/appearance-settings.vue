@@ -112,11 +112,11 @@ const radiusOptions = [
         :key="mode.value"
         :class="
           preferences.theme.mode === mode.value
-            ? 'border-primary bg-primary/5 text-primary shadow-sm'
-            : 'border-border hover:border-primary/50 hover:bg-accent-hover/55'
+            ? 'border-primary bg-primary/5 text-primary'
+            : 'border-border hover:border-primary/40'
         "
         :aria-pressed="preferences.theme.mode === mode.value"
-        class="group h-20 flex-col gap-2 whitespace-normal transition-[transform,box-shadow,border-color,background-color] duration-200 ease-out hover:shadow-md active:scale-[0.98]"
+        class="hover:bg-background h-20 flex-col gap-2 whitespace-normal transition-colors duration-200"
         type="button"
         variant="outline"
         @click="preferences.theme.mode = mode.value"
@@ -151,18 +151,18 @@ const radiusOptions = [
         :key="color.value"
         :class="
           preferences.theme.primaryColor === color.value
-            ? 'border-primary bg-primary/5 ring-primary/15 ring-2'
-            : 'border-border hover:border-primary/50 hover:bg-accent-hover/55'
+            ? 'border-primary bg-primary/5'
+            : 'border-border hover:border-primary/40'
         "
         :aria-pressed="preferences.theme.primaryColor === color.value"
-        class="group h-10 justify-start gap-2 px-3 text-left text-xs font-normal transition-[transform,box-shadow,border-color,background-color] duration-200 ease-out hover:shadow-sm active:scale-[0.99]"
+        class="hover:bg-background h-10 justify-start gap-2 px-3 text-left text-xs font-normal transition-colors duration-200"
         type="button"
         variant="outline"
         @click="preferences.theme.primaryColor = color.value"
       >
         <span
           :style="{ backgroundColor: color.value }"
-          class="size-4 rounded-sm shadow-sm transition-transform duration-200 group-hover:scale-110"
+          class="size-4 rounded-sm"
         />
         <span class="min-w-0 flex-1 truncate">{{ $t(color.label) }}</span>
         <QinIcon

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, nextTick, ref, watch } from 'vue';
 import { useEventListener } from '@vueuse/core';
 import { Pin, PinOff } from 'lucide';
 
@@ -34,9 +34,26 @@ import {
   storageLocalKeys,
 } from '@/utils/storage';
 import AppearanceSettings from './components/appearance-settings.vue';
-import GeneralSettings from './components/general-settings.vue';
-import LayoutPreferences from './components/layout-preferences.vue';
-import ShortcutSettings from './components/shortcut-settings.vue';
+
+/*
+ * 只有「外观」是默认页签，必须随偏好面板一起加载；
+ * 其余三个页签按需加载，避免打开面板时一次性挂载四棵子树
+ * （实测首开会有 50ms 级长任务，主要来自这里的同步渲染）。
+ */
+const LayoutPreferences = defineAsyncComponent(
+  () => import('./components/layout-preferences.vue'),
+);
+const ShortcutSettings = defineAsyncComponent(
+  () => import('./components/shortcut-settings.vue'),
+);
+const GeneralSettings = defineAsyncComponent(
+  () => import('./components/general-settings.vue'),
+);
+/*
+ * 异步组件首次渲染会有短暂空白，用最小高度的占位撑住布局，
+ * 避免页签内容区高度从 0 跳到真实高度时出现一次回流闪烁。
+ */
+const SETTINGS_FALLBACK_MIN_HEIGHT = 280;
 
 defineOptions({ name: 'QinSetting' });
 
@@ -402,12 +419,12 @@ useEventListener(globalThis, 'keydown', handleKeydown);
             class="border-border bg-background/95 border-b px-4 py-3 backdrop-blur"
             data-slot="preferences-tabs-header"
           >
-            <TabsList class="grid h-auto w-full grid-cols-4 rounded-md p-1">
+            <TabsList class="grid h-9 w-full grid-cols-4">
               <TabsTrigger
                 v-for="tab in tabs"
                 :key="tab.value"
                 :value="tab.value"
-                class="hover:text-foreground h-8 gap-1.5 rounded-sm px-1 text-xs transition-[color,background-color,transform,box-shadow] duration-200 ease-out hover:scale-[1.02] active:scale-[0.98] data-[state=active]:shadow-sm"
+                class="gap-1.5 px-1 text-xs"
               >
                 <QinIcon :icon="tab.icon" class="size-3.5" />
                 {{ tab.label }}
@@ -423,7 +440,16 @@ useEventListener(globalThis, 'keydown', handleKeydown);
               class="m-0"
             >
               <div class="preference-tab-content">
-                <component :is="tab.component" />
+                <Suspense>
+                  <component :is="tab.component" />
+                  <template #fallback>
+                    <div
+                      :style="{
+                        minHeight: `${SETTINGS_FALLBACK_MIN_HEIGHT}px`,
+                      }"
+                    />
+                  </template>
+                </Suspense>
               </div>
             </TabsContent>
           </div>
