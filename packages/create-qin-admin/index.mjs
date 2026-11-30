@@ -28,6 +28,8 @@ import process from 'node:process';
 const require = createRequire(import.meta.url);
 const PACKAGE_NAME = 'qin-admin-template';
 const REGISTRY = 'https://registry.npmjs.org';
+/** 模板包里生成器的相对路径：本地副本与 registry 下载的 tarball 都要校验它存在。 */
+const GENERATOR_ENTRY = 'scripts/create/index.mjs';
 
 function resolveInstalledTemplateDir() {
   try {
@@ -46,6 +48,10 @@ function readPackageVersion(directory) {
   } catch {
     return '';
   }
+}
+
+function hasGenerator(directory) {
+  return existsSync(join(directory, GENERATOR_ENTRY));
 }
 
 /**
@@ -89,10 +95,7 @@ async function downloadTemplate(tarballUrl) {
 }
 
 let templateDir = resolveInstalledTemplateDir();
-if (
-  !templateDir ||
-  !existsSync(join(templateDir, 'scripts/create/index.mjs'))
-) {
+if (!templateDir || !hasGenerator(templateDir)) {
   console.error(
     `找不到 ${PACKAGE_NAME}（或版本过旧，缺少生成器）。\n` +
       '先安装：npm i -D qin-admin-template  或  pnpm add -D qin-admin-template',
@@ -107,6 +110,11 @@ let cleanupDirectory = '';
 if (published && published.version !== installedVersion) {
   try {
     const downloaded = await downloadTemplate(published.tarball);
+    // 下载来的 tarball 同样要校验：模板包重构挪走生成器后，老 CLI 不能拿着路径直接 spawn。
+    if (!hasGenerator(downloaded.directory)) {
+      rmSync(downloaded.cleanup, { force: true, recursive: true });
+      throw new Error(`模板包里没有 ${GENERATOR_ENTRY}`);
+    }
     templateDir = downloaded.directory;
     cleanupDirectory = downloaded.cleanup;
     console.log(

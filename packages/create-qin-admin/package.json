@@ -1,6 +1,6 @@
 {
   "name": "create-qin-admin",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "用 qin-admin-template 生成一个中后台项目（可选 shadcn-vue / naive-ui / element-plus / antd / antdv-next / tdesign）",
   "keywords": [
     "admin",
