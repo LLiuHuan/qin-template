@@ -416,10 +416,10 @@ useEventListener(globalThis, 'keydown', handleKeydown);
               'sticky top-0 z-10':
                 preferences.app.enableStickyPreferencesNavigationBar,
             }"
-            class="border-border bg-background/95 border-b px-4 py-3 backdrop-blur"
+            class="bg-background/95 py-3 backdrop-blur"
             data-slot="preferences-tabs-header"
           >
-            <TabsList class="grid h-9 w-full grid-cols-4">
+            <TabsList class="grid h-9 w-full grid-cols-4 border-b-0">
               <TabsTrigger
                 v-for="tab in tabs"
                 :key="tab.value"
