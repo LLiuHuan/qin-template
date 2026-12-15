@@ -391,10 +391,13 @@ export function useLayoutNavigation(
     if (sidebarExtraFixed.value) return;
     clearDualExtraCloseTimer();
     dualExtraCloseTimer = setTimeout(() => {
-      // 只收起第二列，不回位第一列的选中态：鼠标移出后仍停留在用户
+      // 混合双列只收起第二列，不回位第一列的选中态：鼠标移出后仍停留在用户
       // 当前选择的分组上，不要自动跳回"已打开页面"所属的分组。
       freezeDualExtraContext();
       dualExtraOpen.value = false;
+      // 双列菜单的第一列本身就是分组选择器，移出后要回到当前页面所在分组，
+      // 否则第一列高亮与右侧内容对不上（混合双列的第二列只是预览，故不回位）。
+      if (mode.isSidebarMixedNav.value) restoreActiveMenuContext();
       clearDualExtraRestoreTimer();
       dualExtraRestoreTimer = setTimeout(() => {
         dualExtraRestoreTimer = undefined;

@@ -49,18 +49,20 @@ const fallbackText = computed(() => {
         : 'rounded-md',
       // 列间距按状态各自声明：Tailwind 里同属性的多个工具类最终由 CSS 顺序决定，
       // 基础 class 里再写一份 gap 会压掉这里的取值（曾导致折叠+标题态实际是 gap-3）。
+      // 宽度也按状态各自声明：纯图标收起态是固定正方形，其余状态撑满侧栏宽度。
+      // 基础 class 里再写一份 w-full 会压掉 size-10 的宽度（曾导致收起后条目被拉成 47×40）。
       collapsed
         ? collapsedShowTitle
-          ? 'min-h-12 flex-col justify-center gap-1 px-0.5 py-2'
-          : // 纯图标收起态固定为单行高度，条目高度不再随侧栏宽度变化：
-            // 悬停展开/收起时列表不会因为正方形条目按 224px 宽度重排而抖动。
-            'h-10 justify-center px-0'
-        : 'h-10 justify-start gap-3 px-3',
+          ? 'min-h-12 w-full flex-col justify-center gap-1 px-0.5 py-2'
+          : // 纯图标收起态固定正方形：条目尺寸不随侧栏宽度变化，
+            // 悬停展开/收起时列表不会因为按 224px 宽度重排而抖动。
+            'mx-auto size-10 justify-center px-0'
+        : 'h-10 w-full justify-start gap-3 px-3',
     ]"
     :style="{
       paddingLeft: collapsed ? undefined : `${12 + level * 14}px`,
     }"
-    class="group relative flex w-full cursor-pointer items-center text-sm font-medium transition-[color,background-color,box-shadow,transform] duration-200 ease-out active:scale-[0.99]"
+    class="group relative flex cursor-pointer items-center text-sm font-medium transition-[color,background-color,box-shadow,transform] duration-200 ease-out active:scale-[0.99]"
     type="button"
     @click="emit('click')"
   >
