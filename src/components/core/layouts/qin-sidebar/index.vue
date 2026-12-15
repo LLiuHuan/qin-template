@@ -132,12 +132,13 @@ onBeforeUnmount(endDrag);
         floating ? 'absolute inset-y-0 left-0 z-40' : 'relative z-40',
         {
           'shadow-xl': floating && visible,
-          'pointer-events-none -translate-x-2 opacity-0': floating && !visible,
+          // 收起只做原地淡出：悬浮菜单一旦平移，用户会看到「先左移再消失」的抖动。
+          'pointer-events-none opacity-0': floating && !visible,
         },
       ]"
       :style="{ height: '100%', width: `${width}px` }"
       :inert="floating && !visible"
-      class="qin-layout-sidebar transition-[width,box-shadow,transform,opacity] duration-200 ease-out"
+      class="qin-layout-sidebar transition-[width,box-shadow,opacity] duration-200 ease-out"
       @mouseenter="emit('enter')"
       @mouseleave="emit('leave')"
     >

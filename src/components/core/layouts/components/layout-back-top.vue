@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { QinIcon } from '@/components/core/base';
-import { Button } from '@/components/ui/button';
+import { QinSlingButton } from '@/components/core/base';
 
 defineOptions({ name: 'LayoutBackTop' });
 
@@ -13,18 +12,19 @@ const emit = defineEmits<{ click: [] }>();
 <template>
   <Transition
     enter-active-class="transition duration-200 ease-out"
-    enter-from-class="translate-y-2 opacity-0"
+    enter-from-class="scale-75 opacity-0"
     leave-active-class="transition duration-150 ease-in"
-    leave-to-class="translate-y-2 opacity-0"
+    leave-to-class="scale-75 opacity-0"
   >
-    <Button
+    <div
       v-if="props.visible"
-      :aria-label="$t('layout.backTop')"
-      class="fixed right-5 bottom-5 z-40 rounded-full shadow-lg hover:shadow-xl"
-      size="icon"
-      @click="emit('click')"
+      class="fixed right-5 bottom-5 z-40 origin-bottom-right"
     >
-      <QinIcon class="size-4" icon="lucide:arrow-up" />
-    </Button>
+      <QinSlingButton
+        :label="$t('layout.backTop')"
+        :hint="$t('layout.backTopHint')"
+        @trigger="emit('click')"
+      />
+    </div>
   </Transition>
 </template>

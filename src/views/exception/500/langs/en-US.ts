@@ -5,7 +5,7 @@ type DefaultLocaleMessages = typeof import('./zh-CN').default;
 export default {
   route: { serverError: 'Service unavailable' },
   exception: {
-    backToLogin: 'Back to login',
+    backToLogin: 'Back to sign in',
     retry: 'Try again',
     serverErrorDescription:
       'User or menu data cannot be loaded right now. Please try again later.',

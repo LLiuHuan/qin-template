@@ -168,8 +168,12 @@ async function scrollActiveIntoView() {
 </script>
 
 <template>
+  <!-- 页签项高 2rem 且容器有纵向内边距：字号放大后固定 px 高度会裁切页签，
+       这里取偏好值与 rem 尺寸中的较大值；字号 16 时仍等于偏好值。 -->
   <div
-    :style="{ height: `${height}px` }"
+    :style="{
+      height: `max(${height}px, calc(2rem + 0.5rem))`,
+    }"
     :class="styleType === 'card' ? 'items-center' : 'items-end'"
     class="qin-layout-tabbar border-tabbar-border bg-tabbar text-tabbar-foreground relative z-20 flex shrink-0 overflow-hidden border-b"
   >
@@ -333,5 +337,15 @@ async function scrollActiveIntoView() {
 .tab-sortable-drag {
   opacity: 1;
   transform: translateZ(0) scale(1.02);
+}
+
+/* Sortable 的拖影（fallback ghost）是整块 cloneNode 出来的，里面可能带着调用方写在
+   元素上的内联 pointer-events（例如 reka-ui 的 ContextMenuTrigger 会给触发元素加
+   pointer-events: auto）。拖影本身虽然被设为 pointer-events: none，但后代的内联样式会
+   覆盖继承值，导致 document.elementFromPoint 一直命中拖影，Sortable 找不到列表容器，
+   拖拽排序静默失效。这里用 !important 把整棵拖影子树都变成不可命中。 */
+.tab-sortable-drag,
+.tab-sortable-drag * {
+  pointer-events: none !important;
 }
 </style>

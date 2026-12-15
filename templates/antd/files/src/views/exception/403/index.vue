@@ -20,7 +20,7 @@ const router = useRouter();
     >
       <template #extra>
         <Button type="primary" @click="router.replace('/auth/login')">
-          <span>{{ $t('exception.backLogin') }}</span>
+          <span>{{ $t('exception.backHome') }}</span>
         </Button>
       </template>
     </Result>

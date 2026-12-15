@@ -35,7 +35,7 @@ registerLoginRedirectHandler(async () => {
 export function initRouter(app: App<Element>): void {
   configureNProgress();
   // 构建产物更新后旧分块会 404，这里让页面自愈一次，而不是提示用户清理缓存。
-  installChunkLoadRecovery(router);
+  installChunkLoadRecovery();
   setupRouterGuards(router);
   app.use(router);
 }

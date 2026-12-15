@@ -23,6 +23,14 @@ declare module 'vue-router' {
     iframeSandbox?: string;
     /** 是否从菜单隐藏。 */
     isHide?: boolean;
+    /**
+     * 是否只从菜单隐藏当前路由本身（对齐 vben-admin 的 `hideInMenu`）。
+     *
+     * 与 `isHide` 的区别：`isHide` 会把整棵子树从菜单中移除；`hideInMenu`
+     * 只隐藏自身，路由仍照常注册、可访问，若它有子路由则把子路由提升到
+     * 当前层级展示。两者同时设置时 `isHide` 优先。
+     */
+    hideInMenu?: boolean;
     /** 是否从标签栏隐藏。 */
     isHideTab?: boolean;
     /** 是否启用页面缓存。 */

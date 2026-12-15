@@ -1,4 +1,5 @@
 import { baseRequestClient, requestClient } from '@/api/request';
+import { $t } from '@/locales';
 import { axios } from '@/utils/request';
 
 const AUTH_BASE_URL = '/auth';
@@ -86,6 +87,28 @@ function readText(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() ? value.trim() : undefined;
 }
 
+/**
+ * 认证接口走 `baseRequestClient`（不挂全局 toast，也不经过 defaultResponseInterceptor），
+ * 因此拿不到 GoFrame `code !== 0` 的业务失败判定：HTTP 200 + `{ code: 51, message }`
+ * 会被当成成功。这里补一次判定，并用服务端文案抛错，
+ * 让登录页/注册页的内联错误条显示「账号或密码错误」这类具体原因，
+ * 而不是笼统的「响应异常」。
+ *
+ * 服务端没有可读文案时同样必须抛错：否则注册/找回密码在 HTTP 200 + `{ code: 51 }`
+ * 时会被当成成功，页面直接提示「注册成功」并跳转登录。
+ */
+function assertBusinessSuccess(payload: unknown): void {
+  if (typeof payload !== 'object' || payload === null) return;
+  const record = payload as Record<string, unknown>;
+  const { code } = record;
+  if (code === 0 || code === '0' || code === undefined || code === null) return;
+  const message =
+    readText(record.message) ??
+    readText(record.error) ??
+    $t('request.error.unknown');
+  throw new Error(message);
+}
+
 /** 将 Axios 传输错误转换为认证页面可国际化的稳定错误码。 */
 async function runAuthRequest<T>(request: () => Promise<T>): Promise<T> {
   try {
@@ -106,10 +129,15 @@ async function runAuthRequest<T>(request: () => Promise<T>): Promise<T> {
 }
 
 const AuthAPI = {
-  /** 登录成功后只返回 token，用户资料和权限码由对应接口并行获取。 */
+  /**
+   * 登录成功后只返回 token，用户资料和权限码由对应接口并行获取。
+   *
+   * 登录失败由页面就地展示内联错误（`AuthRequestError` → `resolveAuthError`），
+   * 因此走不挂全局 toast 的 `baseRequestClient`，避免「全局提示 + 表单红条」双提示。
+   */
   async loginApi(credentials: LoginCredentials): Promise<LoginResult> {
-    const result = await runAuthRequest(() =>
-      requestClient.post<unknown>(`${AUTH_BASE_URL}/login`, {
+    const response = await runAuthRequest(() =>
+      baseRequestClient.post<unknown>(`${AUTH_BASE_URL}/login`, {
         password: credentials.password,
         username: credentials.account,
         ...(credentials.captcha
@@ -120,7 +148,8 @@ const AuthAPI = {
           : {}),
       }),
     );
-    return parseLoginResult(result);
+    assertBusinessSuccess(response.data);
+    return parseLoginResult(response.data);
   },
 
   /**
@@ -131,7 +160,10 @@ const AuthAPI = {
    */
   async getCaptchaApi(): Promise<LoginCaptchaResult> {
     const result = await runAuthRequest(() =>
-      requestClient.get<unknown>(`${AUTH_BASE_URL}/captcha`),
+      // 验证码获取失败由登录页内联展示（`captchaError`），关闭全局 toast。
+      requestClient.get<unknown>(`${AUTH_BASE_URL}/captcha`, {
+        muteErrorToast: true,
+      }),
     );
     if (typeof result !== 'object' || result === null) {
       throw new AuthRequestError('invalidResponse');
@@ -180,15 +212,20 @@ const AuthAPI = {
   },
 
   async requestPasswordReset(account: string): Promise<void> {
-    await runAuthRequest(() =>
-      baseRequestClient.post(`${AUTH_BASE_URL}/password-reset`, { account }),
+    const response = await runAuthRequest(() =>
+      baseRequestClient.post<unknown>(`${AUTH_BASE_URL}/password-reset`, {
+        account,
+      }),
     );
+    assertBusinessSuccess(response.data);
   },
 
   async registerAccount(credentials: RegisterCredentials): Promise<void> {
-    await runAuthRequest(() =>
-      baseRequestClient.post(`${AUTH_BASE_URL}/register`, credentials),
+    const response = await runAuthRequest(() =>
+      baseRequestClient.post<unknown>(`${AUTH_BASE_URL}/register`, credentials),
     );
+    // 否则业务失败（HTTP 200 + code !== 0）会被当成注册成功，页面直接提示「注册成功」。
+    assertBusinessSuccess(response.data);
   },
 };
 

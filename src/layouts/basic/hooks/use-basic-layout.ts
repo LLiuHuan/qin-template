@@ -2,6 +2,7 @@ import { computed, ref, useTemplateRef } from 'vue';
 import { useEventListener } from '@vueuse/core';
 import { useRouter } from 'vue-router';
 
+import { buildFooterCopyright } from '@/components/core/layouts/qin-footer';
 import { i18n } from '@/locales';
 import { confirmPageLeave } from '@/composables/use-page-leave-guard';
 import { useSessionStore } from '@/store/modules/session';
@@ -20,6 +21,12 @@ interface LockScreenExpose {
   requestLock: () => void;
 }
 
+/** 布局组件只公开「刷新当前页签」这一命令，保持与页签刷新相同的交互语义。 */
+interface LayoutExpose {
+  /** 返回是否真正重建了当前页；`false` 表示用户在离开确认里选择留下。 */
+  refreshCurrentContent: () => Promise<boolean>;
+}
+
 /** 管理基础后台布局的状态和交互，避免布局模板混入应用初始化逻辑。 */
 export function useBasicLayout() {
   const router = useRouter();
@@ -34,12 +41,15 @@ export function useBasicLayout() {
     return routesToMenus(accessStore.accessRoutes);
   });
   const lockScreenRef = useTemplateRef<LockScreenExpose>('lockScreenRef');
+  const layoutRef = useTemplateRef<LayoutExpose>('layoutRef');
   const screenLocked = ref(false);
 
-  const footerText = computed(() =>
-    preferences.copyright.enable
-      ? `© ${preferences.copyright.date} ${preferences.copyright.companyName}`
-      : '',
+  /**
+   * 页脚版权信息：只把展示所需字段交给布局层，链接字段留空时渲染成纯文本，
+   * 避免在组件里重复判断偏好开关。
+   */
+  const footerCopyright = computed(() =>
+    buildFooterCopyright(preferences.copyright),
   );
   const headerTheme = computed(() =>
     settingStore.isDark || preferences.theme.semiDarkHeader ? 'dark' : 'light',
@@ -115,9 +125,13 @@ export function useBasicLayout() {
     void router.push('/account/profile');
   }
 
+  /**
+   * 顶栏刷新优先让布局只重建当前页签（与页签刷新共用同一套未保存确认）；
+   * `undefined` 表示布局实例不存在，才退回整页刷新。
+   */
   async function handleRefresh(): Promise<void> {
-    if (!(await confirmPageLeave())) return;
-    router.go(0);
+    const refreshed = await layoutRef.value?.refreshCurrentContent();
+    if (refreshed === undefined) router.go(0);
   }
 
   function handleGlobalShortcut(event: KeyboardEvent): void {
@@ -152,7 +166,7 @@ export function useBasicLayout() {
   useEventListener(globalThis, 'keydown', handleGlobalShortcut);
 
   return {
-    footerText,
+    footerCopyright,
     handleLocaleChange,
     handleExpiredLogin,
     handleLogout,

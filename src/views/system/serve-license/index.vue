@@ -45,6 +45,10 @@ import {
 } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { $t } from '@/locales';
+import {
+  formatDateTime as formatDateTimeInTimezone,
+  saveBlob,
+} from '@/utils/common';
 
 defineOptions({ name: 'SystemServeLicensePage' });
 
@@ -130,12 +134,11 @@ function createEmptyForm(): ServeLicenseFormState {
 function formatDateTime(value?: null | number | string): string {
   if (value === null || value === undefined || value === '') return '—';
   if (typeof value === 'number' && value <= 0) return '—';
-  const date =
-    typeof value === 'number' ? new Date(value * 1000) : new Date(value);
-  if (Number.isNaN(date.getTime())) return String(value);
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(
-    date.getDate(),
-  )} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  // 数字字段是 Unix 秒，与本地同名工具函数的毫秒语义差一次换算。
+  if (typeof value === 'number') {
+    return formatDateTimeInTimezone(value * 1000, { fallback: String(value) });
+  }
+  return formatDateTimeInTimezone(value, { fallback: value });
 }
 
 /** 把 Unix 秒反解成 datetime-local 需要的本地文本。 */
@@ -374,12 +377,7 @@ async function exportList(): Promise<void> {
   try {
     const { blob, filename } =
       await ServeLicenseAPI.exportApi(buildFilterParams());
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = filename;
-    anchor.click();
-    URL.revokeObjectURL(url);
+    saveBlob(blob, filename);
     notify($t('systemServeLicense.exported'));
   } catch {
     // 请求拦截器已经统一提示错误。
@@ -818,7 +816,7 @@ onMounted(loadList);
             </span>
             <textarea
               v-model="form.remark"
-              class="border-input bg-background placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-ring/50 min-h-20 w-full rounded-md border px-3 py-2 text-sm shadow-xs transition-[color,border-color] outline-none focus-visible:ring-[3px]"
+              class="border-input bg-background placeholder:text-muted-foreground min-h-20 w-full rounded-md border px-3 py-2 text-sm shadow-xs transition-[color,border-color] outline-none"
               maxlength="500"
               :placeholder="$t('systemServeLicense.remarkPlaceholder')"
             ></textarea>
@@ -1042,7 +1040,7 @@ onMounted(loadList);
             </span>
             <textarea
               v-model="routesText"
-              class="border-input bg-background placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-ring/50 min-h-48 w-full rounded-md border px-3 py-2 font-mono text-xs shadow-xs transition-[color,border-color] outline-none focus-visible:ring-[3px]"
+              class="border-input bg-background placeholder:text-muted-foreground min-h-48 w-full rounded-md border px-3 py-2 font-mono text-xs shadow-xs transition-[color,border-color] outline-none"
               :placeholder="$t('systemServeLicense.routesPlaceholder')"
               spellcheck="false"
             ></textarea>

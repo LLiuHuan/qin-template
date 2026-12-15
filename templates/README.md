@@ -14,8 +14,8 @@ templates/
 │       ├── manifest.json    label / description（当前不带额外依赖与替换）
 │       └── files/docs/backend.md   产物里的接口契约说明
 ├── shadcn/                  manifest.json（extends minimal，无额外依赖）
-├── naive/                   extends minimal + naive-ui 依赖 + 9 个页面
-├── element/                 extends minimal + element-plus 依赖 + 9 个页面
+├── naive/                   extends minimal + naive-ui 依赖 + 8 个页面覆盖
+├── element/                 extends minimal + element-plus 依赖 + 7 个页面覆盖 + CRUD 适配层
 ├── antd/                    ant-design-vue
 ├── antdv-next/              antdv-next
 └── tdesign/                 tdesign-vue-next
@@ -51,7 +51,20 @@ templates/
 2. 在 `templates/<lib>/files/` 写该库需要覆盖的文件：`src/App.vue`（Provider 与主题注入）、 `src/views/**` 的最小示例页、必要的页面语言包。
 3. 主题注入接 `src/theme/<lib>.ts`：默认库之外不要往 `src/style.css` 里加库专属变量。
 4. 跑 `node scripts/create/index.mjs /tmp/smoke --ui <lib> --verify`，产物必须能 typecheck + build。
-5. 更新 `ARCHITECTURE.md` §5 的产物表与 `scripts/bundle-size.mjs` 的 `BUDGETS`。
+5. 写列表页适配层 `files/src/components/crud/{list-page.vue,index.ts}`（见下节），契约必须与基础产物一致。
+6. 更新 `ARCHITECTURE.md` §5 的产物表与 `scripts/bundle-size.mjs` 的 `BUDGETS`。
+
+## 列表页适配层（`src/components/crud/`）
+
+列表页的 schema、查询清洗、分页、列设置持久化都在平台核心层（`src/components/core/data-view/schema/`，与 UI 无关）。仓库根目录的 `src/components/crud/` 是渲染层，**每个库产出一份同契约实现**：
+
+- 基础产物（shadcn）：`src/components/crud/{list-page.vue,index.ts}`，直接放在仓库里。
+- 其它库：`templates/<lib>/files/src/components/crud/{list-page.vue,index.ts}`，生成时覆盖基础产物的同名文件；`index.ts` 除了导出 `ListPage`，还要再导出 `ListColumn` / `ListSearchField` 等类型（页面从 `@/components/crud` 引入类型）。
+- 页面统一 `import { ListPage } from '@/components/crud'`，换库不用改页面；契约（props / 插槽 / 事件）见 [`src/components/core/data-view/README.md`](../src/components/core/data-view/README.md)。
+- element-plus 产物额外提供 `query-panel.vue`、`table-toolbar.vue` 的适配；其余库只需覆盖 `list-page.vue`，第二层组件继续用核心 shadcn 版。
+- 该目录在 `oxlint.config.ts` 的 `no-restricted-imports` 里被豁免，允许直接 import 目标库与 `@/components/ui`。
+- 所有适配层必须行为一致（用户切换产物时手感不能变）：检索区动作组（重置 / 查询 / 展开收起，查询无图标）跟在最后一行右侧；表格上方一行左侧是 `toolbar-left` 插槽、右侧是纯图标按钮（刷新 / 检索开关 / 行高 / 全屏 / 列设置含排序 / 外观设置）；勾选列用目标库自带的复选框组件，不要自己拼；分页用目标库自带的，按 `pagination.items` 的顺序渲染并居中；列设置弹层内部点击不关闭，只有点外部或 Esc 才关，列表列出全部列并可拖拽排序（用核心的 `useColumnDrag`，不要各库各写一套），固定列（`fixed: 'right'` 或 `hideable: false`，如「操作」）作为只读项锁在最后、不可拖动不可隐藏；检索区标签在控件左侧同一行、动作按钮与控件等高；开启边框时只画单元格内部线（右 + 下），最后一列 / 最后一行不画线；表头排序（升→降→无）与筛选（多选 + 底部「清空筛选」）把 `sort` / `filters` 交给 `fetch`；表格不提供标题/说明（页面自己写）；`toolbar` 直接是 `ListToolbarAction[]`；列设置列表左右留 2px 内边距以免拖拽高亮被裁；每页条数选择器宽度随文案自适应；跳页用目标库的数字输入组件，跟随当前页、失焦或回车提交后保留值。
+- 逻辑不要复制：适配层只从 `useListSchema` 取状态、渲染控件；写入 `localStorage`、页码夹回、清空条件、列顺序都在核心层。
 
 ## 各库的主题注入位置
 

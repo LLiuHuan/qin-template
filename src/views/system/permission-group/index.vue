@@ -829,7 +829,7 @@ onMounted(async () => {
           <Input
             class="h-9 w-40"
             min="0"
-            placeholder="0 = 长期有效"
+            :placeholder="$t('systemPermissionGroup.expireAtPlaceholder')"
             type="number"
             :model-value="row.expireAt"
             @update:model-value="(value) => updateDirectExpire(index, value)"

@@ -3,34 +3,22 @@ import {
   CronRunStatus,
   CronSyncStatus,
 } from '@/api/core/cron';
+import { formatDateTime } from '@/utils/common';
 
 type BadgeTone = 'danger' | 'info' | 'muted' | 'success' | 'warning';
 
 /** 后端 `createdAt` 是 Unix 秒，`startedAtMs` 才是毫秒，两者不能共用一个格式化函数。 */
-function pad(input: number): string {
-  return String(input).padStart(2, '0');
-}
-
 export function formatUnixSeconds(value?: number): string {
   if (!value) return '—';
-  const date = new Date(value * 1000);
-  if (Number.isNaN(date.getTime())) return String(value);
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(
-    date.getDate(),
-  )} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(
-    date.getSeconds(),
-  )}`;
+  return formatDateTime(value * 1000, {
+    fallback: String(value),
+    withSeconds: true,
+  });
 }
 
 export function formatUnixMs(value?: number): string {
   if (!value) return '—';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return String(value);
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(
-    date.getDate(),
-  )} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(
-    date.getSeconds(),
-  )}`;
+  return formatDateTime(value, { fallback: String(value), withSeconds: true });
 }
 
 export function formatDuration(value?: number): string {

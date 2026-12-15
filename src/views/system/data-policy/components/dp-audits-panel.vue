@@ -26,6 +26,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { $t } from '@/locales';
+import { formatDateTime } from '@/utils/common';
 
 defineOptions({ name: 'DataPolicyAuditsPanel' });
 
@@ -53,18 +54,12 @@ const filters = reactive({
 const detailVisible = ref(false);
 const detail = ref<DataPolicyAudit>();
 
-function pad(input: number): string {
-  return String(input).padStart(2, '0');
-}
-
+/** 审计时间统一按偏好时区展示，避免与顶栏时区不一致。 */
 function formatUnixSeconds(value?: number): string {
-  if (!value) return '—';
-  const date = new Date(value * 1000);
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(
-    date.getDate(),
-  )} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(
-    date.getSeconds(),
-  )}`;
+  return formatDateTime(value ? value * 1000 : null, {
+    fallback: '—',
+    withSeconds: true,
+  });
 }
 
 function pretty(value: unknown): string {

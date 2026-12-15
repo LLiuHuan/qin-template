@@ -25,6 +25,7 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { $t } from '@/locales';
+import { formatDateTime } from '@/utils/common';
 
 defineOptions({ name: 'SystemOnlineUserPage' });
 
@@ -41,20 +42,14 @@ const kicking = ref(false);
 const kickVisible = ref(false);
 const kickTarget = ref<OnlineSessionRecord>();
 
-function pad(input: number): string {
-  return String(input).padStart(2, '0');
-}
-
-/** 登录与过期时间都是 Unix 秒，按浏览器本地时区展示。 */
+/** 登录与过期时间都是 Unix 秒，按偏好时区展示。 */
 function formatUnixSeconds(value?: number): string {
   const seconds = Number(value);
   if (!Number.isFinite(seconds) || seconds <= 0) return EMPTY;
-  const date = new Date(seconds * 1000);
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(
-    date.getDate(),
-  )} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(
-    date.getSeconds(),
-  )}`;
+  return formatDateTime(seconds * 1000, {
+    fallback: EMPTY,
+    withSeconds: true,
+  });
 }
 
 /** 会话键只暴露前 8 位，完整值仅用于 title 与下线请求。 */

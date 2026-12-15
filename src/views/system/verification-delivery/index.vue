@@ -37,6 +37,7 @@ import {
 } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { $t } from '@/locales';
+import { formatDateTime } from '@/utils/common';
 
 defineOptions({ name: 'SystemVerificationDeliveryPage' });
 
@@ -85,18 +86,11 @@ const reasonCode = computed(() =>
     : 'provider-confirmed-failed',
 );
 
-function pad(input: number): string {
-  return String(input).padStart(2, '0');
-}
-
 function formatUnixSeconds(value?: number): string {
-  if (!value) return '—';
-  const date = new Date(value * 1000);
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(
-    date.getDate(),
-  )} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(
-    date.getSeconds(),
-  )}`;
+  return formatDateTime(value ? value * 1000 : null, {
+    fallback: '—',
+    withSeconds: true,
+  });
 }
 
 function toUnixSeconds(value: string): number {

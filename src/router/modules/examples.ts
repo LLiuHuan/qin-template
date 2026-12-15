@@ -65,8 +65,8 @@ export const exampleRoutes: RouteRecordRaw[] = [
         },
       },
       {
-        // 菜单管理已接入真实后端接口；其余系统页面仍为占位页，等待后续轮次补齐。
-        // Menu management is backed by the real API; the remaining system pages are still placeholders pending later rounds.
+        // 系统管理下的页面都接的是真实后端接口（角色 / 用户 / 菜单 / 权限组）。
+        // Every page under System is wired to the real backend API (roles, users, menus, permission groups).
         path: 'menu',
         name: 'SystemMenu',
         component: () => import('@/views/system/menu/index.vue'),
@@ -159,6 +159,23 @@ export const exampleRoutes: RouteRecordRaw[] = [
     ],
   },
   {
+    /**
+     * 通用列表页演示（开发期入口）。
+     *
+     * 产物里这条路由由 `templates/minimal/files/src/router/modules/demo.ts`
+     * 挂在「组件演示」下（路径 /demo/list-page）；这里单独挂一条，方便在模板
+     * 仓库里直接 `pnpm dev` 预览，生成产物时本文件会被删掉，不会重复。
+     */
+    path: '/demo-list-page',
+    name: 'DemoListPage',
+    component: () => import('@/views/demo/list-page/index.vue'),
+    meta: {
+      title: 'route.demoListPage',
+      icon: 'lucide:table-properties',
+      order: 9,
+    },
+  },
+  {
     path: '/resources/iframe',
     name: 'IframeExample',
     component: () => import('@/views/shared/iframe/index.vue'),
@@ -167,17 +184,6 @@ export const exampleRoutes: RouteRecordRaw[] = [
       icon: 'lucide:panels-top-left',
       iframeSrc: 'https://example.com',
       order: 4,
-    },
-  },
-  {
-    path: '/resources/vben',
-    name: 'VbenResource',
-    component: () => import('@/views/dashboard/index.vue'),
-    meta: {
-      title: 'route.vbenResource',
-      href: 'https://doc.vben.pro',
-      openInNewWindow: true,
-      order: 5,
     },
   },
 ];

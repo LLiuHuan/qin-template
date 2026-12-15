@@ -4,6 +4,7 @@ import type { RouteRecordRaw } from 'vue-router';
 import type { BackendMenuRoute } from '@/api/core/menu';
 import MenuAPI from '@/api/core/menu';
 import { describeValue } from '@/utils/common/describe';
+import { reportApplicationError } from '@/utils/error-reporter';
 import type { AppPreferenceType } from '@/utils/preference';
 import { normalizeIframeUrl } from '@/utils/router/iframe';
 import { hasUnsafeRoutePathSegments } from '@/utils/router/path-validation';
@@ -172,10 +173,14 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function normalizeBackendMeta(
-  value: unknown,
-): RouteRecordRaw['meta'] | undefined {
-  if (value === undefined) return undefined;
+interface NormalizedBackendMeta {
+  /** 外链或 iframe 字段非法时已被剔除，调用方据此决定是否跳过整条菜单。 */
+  invalidTarget: boolean;
+  meta: RouteRecordRaw['meta'] | undefined;
+}
+
+function normalizeBackendMeta(value: unknown): NormalizedBackendMeta {
+  if (value === undefined) return { invalidTarget: false, meta: undefined };
   if (!isRecord(value)) throw new Error('Invalid backend route meta');
 
   const meta = { ...value } as NonNullable<RouteRecordRaw['meta']>;
@@ -186,6 +191,7 @@ function normalizeBackendMeta(
     'fixedTab',
     'hideChildrenInMenu',
     'hideInBreadcrumb',
+    'hideInMenu',
     'isHide',
     'isHideTab',
     'keepAlive',
@@ -233,20 +239,48 @@ function normalizeBackendMeta(
     }
     meta.roles = [...new Set(meta.roles.map((role) => role.trim()))];
   }
-  if (meta?.href !== undefined) {
+  let invalidTarget = false;
+  if (meta.href !== undefined) {
     if (
       typeof meta.href !== 'string' ||
       meta.href.trim() !== meta.href ||
       !/^https?:\/\//iu.test(meta.href)
     ) {
-      throw new Error(`Invalid backend external link: ${meta.href}`);
+      // 单条菜单写错外链不应该让整站动态路由初始化抛错（旧行为直接 500）；
+      // 上报后丢弃该字段，由调用方决定是忽略字段还是跳过整条记录。
+      reportApplicationError(
+        new Error(`Invalid backend external link: ${describeValue(meta.href)}`),
+        { context: { href: meta.href }, source: 'access' },
+      );
+      delete meta.href;
+      invalidTarget = true;
     }
   }
-  meta.iframeSrc = normalizeIframeUrl(meta.iframeSrc);
-  if (meta.href && meta.iframeSrc) {
-    throw new Error('Backend route cannot define both href and iframeSrc');
+  try {
+    meta.iframeSrc = normalizeIframeUrl(meta.iframeSrc);
+  } catch (error) {
+    // iframe 地址同样来自后端配置，单条非法时只丢弃该字段并上报，避免全站 500。
+    reportApplicationError(error, {
+      context: { iframeSrc: meta.iframeSrc },
+      source: 'access',
+    });
+    delete meta.iframeSrc;
+    invalidTarget = true;
   }
-  return meta;
+  if (meta.href && meta.iframeSrc) {
+    // href 与 iframeSrc 互斥，但同属单条菜单的脏数据：保留外链、丢弃 iframe，
+    // 上报一次后按非法 target 降级，绝不能因为一条配置让整站路由初始化抛错。
+    reportApplicationError(
+      new Error('Backend route defines both href and iframeSrc'),
+      {
+        context: { href: meta.href, iframeSrc: meta.iframeSrc },
+        source: 'access',
+      },
+    );
+    delete meta.iframeSrc;
+    invalidTarget = true;
+  }
+  return { invalidTarget, meta };
 }
 
 function normalizeBackendRedirect(value: unknown): string | undefined {
@@ -276,7 +310,7 @@ function convertBackendRoutes(
   parentPath = '',
 ): RouteRecordRaw[] {
   if (!Array.isArray(routes)) throw new Error('Invalid backend menu response');
-  return routes.map((value) => {
+  return routes.flatMap((value): RouteRecordRaw[] => {
     if (!isRecord(value)) {
       throw new Error('Invalid backend menu route');
     }
@@ -317,7 +351,7 @@ function convertBackendRoutes(
           resolvedPath,
         )
       : undefined;
-    const meta = normalizeBackendMeta(source.meta);
+    const { invalidTarget, meta } = normalizeBackendMeta(source.meta);
     if (
       meta?.iframeSrc &&
       source.component !== undefined &&
@@ -331,24 +365,33 @@ function convertBackendRoutes(
       ? iframeView
       : resolveView(source.component);
     const redirect = normalizeBackendRedirect(source.redirect);
-    if (
-      !allowMissingTarget &&
-      !children?.length &&
-      !component &&
-      !redirect &&
-      !meta?.href &&
-      !meta?.iframeSrc
-    ) {
-      throw new Error(`Backend route has no target: ${source.name}`);
+    const hasTarget =
+      Boolean(children?.length) ||
+      Boolean(component) ||
+      Boolean(redirect) ||
+      Boolean(meta?.href) ||
+      Boolean(meta?.iframeSrc);
+    if (!hasTarget) {
+      // 外链/iframe 字段非法时已在 normalizeBackendMeta 里上报并剔除；这条菜单
+      // 只剩非法字段（或子菜单全是非法字段被跳过）时只跳过它自己，不能让单条
+      // 坏数据拖垮整站路由初始化。
+      if (invalidTarget || (source.children?.length && !children?.length)) {
+        return [];
+      }
+      if (!allowMissingTarget) {
+        throw new Error(`Backend route has no target: ${source.name}`);
+      }
     }
-    return {
-      children,
-      component,
-      meta,
-      name: source.name,
-      path: isIndexRoute ? '' : source.path,
-      redirect,
-    } as RouteRecordRaw;
+    return [
+      {
+        children,
+        component,
+        meta,
+        name: source.name,
+        path: isIndexRoute ? '' : source.path,
+        redirect,
+      } as RouteRecordRaw,
+    ];
   });
 }
 

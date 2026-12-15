@@ -54,7 +54,7 @@ const contentClass = computed(() => {
         ? 'border-primary bg-primary/5 ring-primary/15 shadow-sm ring-2'
         : 'border-border/80 bg-muted/45'
     "
-    class="group-hover:border-primary/60 relative block h-16 overflow-hidden rounded-lg border p-1.5 transition-[transform,box-shadow,border-color,background-color] duration-200 ease-out group-hover:-translate-y-0.5 group-hover:shadow-md group-active:translate-y-0 group-active:scale-[0.98]"
+    class="group-hover:border-primary/60 relative block h-16 overflow-hidden rounded-lg border p-1.5 transition-colors duration-200 ease-out"
   >
     <span
       class="ring-border/50 bg-background relative block size-full overflow-hidden rounded-[5px] shadow-sm ring-1"

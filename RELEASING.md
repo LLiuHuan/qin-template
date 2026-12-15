@@ -23,7 +23,7 @@
 ```bash
 npm whoami                       # 确认已登录
 npm view qin-admin-template version   # 名字是否被占（被占就换 scope，见下）
-pnpm run release:check           # = pnpm check + pnpm products:check（六种产物各跑一遍门禁）
+pnpm run release:check           # = pnpm check + pnpm minimal:check + pnpm products:check（六种产物各跑一遍门禁）
 npm pack --dry-run               # 看包里到底带了什么（应为 600 KB 左右、650 文件上下）
 npm pack --pack-destination /tmp/prepub && tar tzf /tmp/prepub/*.tgz | grep -E "scripts/create/pnpm-lock.yaml|templates/api/.+/docs/backend.md"
 # ↑ 这两项必须命中：lockfile 决定产物依赖版本，backend.md 是 --api 层的产物文档；
@@ -72,6 +72,7 @@ git push --follow-tags
 | 1.0.2 | 把模板 lockfile 预置进包内（npm 打包会剔除 lockfile，包模式生成时补回），彻底钉住产物依赖版本；`create-qin-admin@0.1.1` 启动前对齐 registry 上的最新模板，避免 npx 缓存用旧版生成 |
 | 1.0.3（CLI 0.1.1 已发布，无需重发） | 产物改为「工作台 + 组件演示」：去掉系统管理与运营概览、页面不再调用真实接口（只有登录走真实 API）；新增 `--api go`（后端语言层，产物带 `docs/backend.md`）；修面包屑切换页面时文字纵向抖动（`skewX` 去掉）；产物不再带 `.github`/`AGENTS.md`/`RELEASING.md` 等仓库专属文件 |
 | 1.0.4（CLI 需发 0.1.4） | 主题适配层改为跟随平台 token 实时变化（改主色/圆角/字号不再需要刷新，`--font-size-base` 从无到有、库字号与外壳统一）；修菜单上下文（菜单外页面不再清空第二列、父子同址子项可点）、路由遮罩闪烁、redirect 成环白屏、关页签后重新打开复用旧实例；面包屑支持 `meta.activePath` 与 `meta.breadcrumbUseActivePath`、最大化后 Esc 可还原；产物 `version` 改为中性起点 `0.1.0`（不再继承模板包版本）；生成器新增 `removeScripts` 指令并自动剔除产物里指向已剪枝文件的脚本；工程门禁新增 `deps:check`（lockfile 副本与 manifest 注入一致）、`minimal:check`（最小模板层产物断言）、`types:check`（`scripts/*.mjs` 的 JSDoc 类型检查），`oxlint` 启用 9 条 type-aware 规则。**CLI 0.1.4 同时修了「registry 下载的模板包不校验生成器入口」的问题**，并新增门禁断言「CLI 的模板依赖范围必须覆盖模板当前版本」 |
+| 1.1.0（CLI 无需重发：`^1.0.4` 已覆盖本版） | **新增「schema 驱动的通用列表页」**：核心层 `src/components/core/data-view/schema/`（`ListSearchField` / `ListColumn` 类型、`useListSchema` 逻辑、`useColumnDrag` 拖拽）不依赖任何 UI 库，六个 UI 库各一份渲染层 `src/components/crud/list-page.vue` 与 `templates/<ui>/files/src/components/crud/list-page.vue`——检索区「重置 / 查询 / 展开·收起」动作组右置（文案可配、检索区可整体隐藏）、表头上方功能行（刷新 / 检索 / 布局密度 / 全屏 / 列设置 / 设置）、勾选列改用各库自带的并居中、表头排序与筛选（筛选面板底部分割线 + 清空）、分页部件顺序 / 每页条数 / 跳页可配且居中、列设置支持拖拽排序且固定列（`fixed:'right'` 或 `hideable:false`）锁定在最后不可拖动不可隐藏；新增示例页 `src/views/demo/list-page`（模板仓库开发期 `/demo-list-page`，产物为「组件演示 → 通用列表页」`/demo/list-page`）。同时修复：`Select` 打开时选中项闪底色（reka-ui 焦点在选中项与触发器之间来回争夺，`:focus` 底色被反复覆盖，改为选中项常驻 `data-[state=checked]:bg-accent`）、跳页文字在暗色下不是主题文字色、开「边框」时表格上下重复描边。另含布局 / 导航（页脚版权、返回顶部、锁屏状态、跨标签页同步、页面切换过渡与离开确认）、请求层与工具函数、`locales:check` 新门禁，以及配套单测与 e2e 用例 |
 
 > 模板包与 CLI 包的版本关系：`create-qin-admin` 用 `qin-admin-template: ^1.x`，所以**只发模板包**即可，CLI 包会自动用上新版；只有 CLI 自身逻辑变化时才需要重发 CLI。两个包的版本号**不要求对齐**（模板每次修 bug 都发，CLI 几个月才动一次），但发布顺序必须是**先模板、后 CLI**，否则 `^1.0.4` 在 registry 上解析不到。这条顺序由 `pnpm run deps:check` 兜底。
 

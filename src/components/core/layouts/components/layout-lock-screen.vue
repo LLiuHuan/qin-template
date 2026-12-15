@@ -14,8 +14,10 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { FocusScope } from '@/components/ui/focus-scope';
 import { Input } from '@/components/ui/input';
+import { useLayoutScrollLock } from '@/composables/use-scroll-lock';
 import { $t } from '@/locales';
 import { storagePrefix } from '@/utils/storage';
+import { resolveLockRestoreState } from './lock-screen-state';
 
 defineOptions({ name: 'LayoutLockScreen' });
 
@@ -190,14 +192,42 @@ function clearLockState(): void {
   removeStoredValue(SECRET_KEY);
 }
 
+/** 判断浏览器里是否还残留上一次锁屏的锁定标记。 */
+function hasLockMarker(): boolean {
+  return Boolean(
+    readStoredValue(STORAGE_KEY) ?? readStoredValue(LEGACY_STORAGE_KEY),
+  );
+}
+
+/**
+ * 锁定状态下摘要缺失时不再提供「重新设置密码」，而是直接退出登录。
+ *
+ * 锁屏密码只是界面遮挡，摘要存放在浏览器存储里；如果允许摘要丢失后走设置流程，
+ * 任何人只要删除 storage 里的摘要就能重设密码并解锁当前会话。这里沿用布局既有的
+ * logout 事件（父级会清理会话并跳转登录页），把解锁入口收敛为「校验原有摘要」。
+ */
+function logoutForMissingSecret(): void {
+  handleLogout();
+}
+
 /** 首次锁定需要先设置锁屏密码；已有密码时直接进入解锁。 */
 function requestLock(): void {
   if (locked.value) return;
+  const secret = readLockSecret();
+  // 有残留锁定标记却没有摘要，说明凭据被清理过：此时重设密码即可绕过锁屏，
+  // 因此直接退出。首次锁定时既没有标记也没有摘要，仍允许正常设置密码。
+  if (!secret && hasLockMarker()) {
+    logoutForMissingSecret();
+    return;
+  }
   resetUnlockForm();
   resetSetupForm();
   locked.value = true;
-  persistLockState();
-  mode.value = readLockSecret() ? 'unlock' : 'setup';
+  // 首次锁定（setup）阶段还没有密码摘要，此时不写锁定标记：否则刷新后会出现
+  // 「有标记、无摘要」而被 restoreLockState 判为凭据丢失并强制登出。
+  // 标记等 submitSetup 成功写入摘要后一起落盘。
+  if (secret) persistLockState();
+  mode.value = secret ? 'unlock' : 'setup';
   void nextTick(() => passwordInputRef.value?.$el?.focus?.());
 }
 
@@ -234,6 +264,9 @@ async function submitSetup(): Promise<void> {
       SECRET_KEY,
       JSON.stringify({ digest, salt, userId: props.userId || undefined }),
     );
+    // 摘要写入成功后再补写锁定标记：requestLock 阶段刻意没写，避免「有标记、
+    // 无摘要」的中间状态在刷新时被当成凭据丢失而强制登出。
+    persistLockState();
     resetSetupForm();
     resetUnlockForm();
     mode.value = 'unlock';
@@ -260,10 +293,9 @@ async function unlock(): Promise<void> {
 
   const secret = readLockSecret();
   if (!secret) {
-    // 摘要丢失（例如被清理存储）时回到设置流程，而不是把使用者挡在锁屏外。
-    mode.value = 'setup';
-    unlockHint.value = '';
-    resetUnlockForm();
+    // 摘要丢失（例如被手动清理）时不能回到「设置新密码」流程，否则删除存储
+    // 就能绕过锁屏；直接退出登录，重新登录后才能建立新的锁屏密码。
+    logoutForMissingSecret();
     return;
   }
 
@@ -295,32 +327,37 @@ function handleLogout(): void {
  * 旧版会话摘要含有 digest 时也只恢复 locked 标记，不再使用前端摘要验密。
  */
 function restoreLockState(): void {
-  try {
-    const storedValue =
-      readStoredValue(STORAGE_KEY) ?? readStoredValue(LEGACY_STORAGE_KEY);
-    if (!storedValue) return;
+  const marker = readStoredValue(STORAGE_KEY);
+  const state = resolveLockRestoreState({
+    currentUserId: props.userId,
+    hasSecret: Boolean(readLockSecret()),
+    legacyMarker: readStoredValue(LEGACY_STORAGE_KEY),
+    marker,
+  });
 
-    const stored = JSON.parse(storedValue) as {
-      locked?: boolean;
-      userId?: string;
-    };
-    const belongsToCurrentUser =
-      !stored.userId || !props.userId || stored.userId === props.userId;
-    if (stored.locked && belongsToCurrentUser) {
-      locked.value = true;
-      mode.value = readLockSecret() ? 'unlock' : 'setup';
-      persistLockState();
-    } else {
-      removeStoredValue(STORAGE_KEY);
-    }
-    removeStoredValue(LEGACY_STORAGE_KEY);
-  } catch {
-    removeStoredValue(STORAGE_KEY);
-    removeStoredValue(LEGACY_STORAGE_KEY);
+  if (state === 'logout') {
+    // 锁定标记属于当前账号但摘要已被删除：不能重新设置密码，否则刷新页面即可
+    // 绕过锁屏；沿用布局的退出流程，重新登录后才能建立新的锁屏密码。
+    logoutForMissingSecret();
+    return;
   }
+
+  removeStoredValue(LEGACY_STORAGE_KEY);
+  if (state === 'locked') {
+    locked.value = true;
+    mode.value = 'unlock';
+    // 旧版 key 的标记迁移到当前 key；当前 key 已有标记时不重写，避免用户资料
+    // 尚未恢复时把已持久化的 userId 覆盖成 undefined。
+    if (!marker) persistLockState();
+    return;
+  }
+  removeStoredValue(STORAGE_KEY);
 }
 
 restoreLockState();
+
+// 锁屏是非 Portal 覆盖层，锁定期间同时锁住布局滚动容器，避免背景被键盘/焦点滚动
+useLayoutScrollLock(locked);
 
 watch(locked, (value) => emit('update:locked', value), { immediate: true });
 

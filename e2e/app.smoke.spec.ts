@@ -354,8 +354,11 @@ test('复制偏好后使用全局 Sonner 在顶部居中提示 JSON 配置文件
   context,
   page,
 }) => {
+  // 从配置里取 origin：端口允许用 PLAYWRIGHT_PORT 覆盖，写死 5455 会让换端口时
+  // 剪贴板权限授予到错误 origin，测试随即报 Read permission denied。
+  const baseUrl = test.info().project.use.baseURL ?? 'http://127.0.0.1:5455';
   await context.grantPermissions(['clipboard-read', 'clipboard-write'], {
-    origin: 'http://127.0.0.1:5455',
+    origin: new URL(baseUrl).origin,
   });
   await login(page);
 
@@ -475,4 +478,67 @@ test('复制偏好后使用全局 Sonner 在顶部居中提示 JSON 配置文件
   await copyToast.click();
   await expect(copyToast).toBeHidden({ timeout: 1000 });
   await expect(preferencesDialog).toBeVisible();
+});
+
+test('偏好设置通用页的下拉框与相邻控件保持同宽', async ({ page }) => {
+  await login(page);
+
+  await page.getByRole('button', { name: '打开偏好设置' }).click();
+  const preferencesDialog = page.getByRole('dialog', { name: '偏好设置' });
+  await preferencesDialog.getByRole('tab', { name: '通用' }).click();
+
+  const comboboxes = preferencesDialog.getByRole('combobox');
+  await expect(comboboxes).toHaveCount(3);
+  const widths = await comboboxes.evaluateAll((elements) =>
+    elements.map((element) => element.getBoundingClientRect().width),
+  );
+  expect(new Set(widths).size).toBe(1);
+  expect(widths[0]).toBeGreaterThan(0);
+});
+
+test('偏好设置首次切换分类时内容区不塌缩', async ({ page }) => {
+  await login(page);
+
+  await page.getByRole('button', { name: '打开偏好设置' }).click();
+  const preferencesDialog = page.getByRole('dialog', { name: '偏好设置' });
+  await expect(preferencesDialog).toBeVisible();
+  await expect(
+    preferencesDialog.getByRole('tab', { name: '外观' }),
+  ).toHaveAttribute('data-state', 'active');
+
+  // 外观页签已渲染，先记录内容区高度作为基准。
+  const initialHeight = await preferencesDialog
+    .locator('[data-slot="preferences-scroll-area"]')
+    .evaluate((element) => element.scrollHeight);
+  expect(initialHeight).toBeGreaterThan(400);
+
+  await page.evaluate(() => {
+    const samples: number[] = [];
+    (globalThis as unknown as { __tabHeights: number[] }).__tabHeights =
+      samples;
+    const area = document.querySelector(
+      '[data-slot="preferences-scroll-area"]',
+    );
+    const record = () => {
+      if (area) samples.push(area.scrollHeight);
+      if (samples.length < 90) requestAnimationFrame(record);
+    };
+    requestAnimationFrame(record);
+  });
+
+  await preferencesDialog.getByRole('tab', { name: '布局' }).click();
+  await page.waitForTimeout(1000);
+
+  const heights = await page.evaluate(
+    () => (globalThis as unknown as { __tabHeights: number[] }).__tabHeights,
+  );
+  // 布局分类是异步组件：曾经在 chunk 到达前先渲染 280px 占位，
+  // 内容区高度会先塌到不足基准的 40% 再展开，肉眼可见「抖一下」。
+  const collapsedThreshold = initialHeight * 0.6;
+  const collapsed = heights.filter((height) => height < collapsedThreshold);
+  expect(heights.length).toBeGreaterThan(5);
+  expect(
+    collapsed,
+    `内容区塌缩帧：${collapsed.join(',')}（阈值 ${collapsedThreshold}）`,
+  ).toHaveLength(0);
 });

@@ -38,6 +38,8 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { $t } from '@/locales';
+import { formatDateTime } from '@/utils/common';
+import { resolveSafeHref } from '@/utils/common/url';
 
 defineOptions({ name: 'SystemFileCenterPage' });
 
@@ -91,6 +93,16 @@ const cleanupForm = reactive({ before: '', kind: FileKind.Other, limit: 100 });
 
 const uploadName = computed(() => uploadFile.value?.name ?? '');
 const canUpload = computed(() => Boolean(uploadFile.value) && !uploading.value);
+
+/**
+ * 详情与转存链接都可能来自后端或用户输入，统一用 `resolveSafeHref` 只放行
+ * http(s) 绝对地址，避免 `javascript:` 被渲染成可点击链接或提交给后端。
+ */
+const detailHref = computed(() => resolveSafeHref(detail.value?.url));
+const transferHref = computed(() => resolveSafeHref(transferUrl.value.trim()));
+const transferUrlInvalid = computed(
+  () => Boolean(transferUrl.value.trim()) && !transferHref.value,
+);
 
 function createEmptyCleanup(): void {
   cleanupForm.before = '';
@@ -155,15 +167,10 @@ function kindTone(kind: string): 'info' | 'muted' | 'success' | 'warning' {
   }
 }
 
-/** 后端返回 gtime，页面统一显示本地可读时间。 */
+/** 后端返回 gtime，页面统一按偏好时区显示可读时间。 */
 function formatTimestamp(value?: string): string {
   if (!value) return '—';
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return value;
-  const pad = (input: number): string => String(input).padStart(2, '0');
-  return `${parsed.getFullYear()}-${pad(parsed.getMonth() + 1)}-${pad(
-    parsed.getDate(),
-  )} ${pad(parsed.getHours())}:${pad(parsed.getMinutes())}`;
+  return formatDateTime(value, { fallback: value });
 }
 
 function search(): void {
@@ -193,8 +200,12 @@ function openTransfer(): void {
 }
 
 async function submitTransfer(): Promise<void> {
-  const url = transferUrl.value.trim();
-  if (!url || transferring.value) return;
+  // 提交前再校验一次协议，防止通过开发者工具绕过按钮禁用后把非法链接发给后端。
+  const url = transferHref.value;
+  if (!url || transferring.value) {
+    if (transferUrl.value.trim()) notify($t('systemFile.invalidUrl'));
+    return;
+  }
   transferring.value = true;
   try {
     const result = await FileAPI.transferFileApi(url, transferKind.value);
@@ -584,6 +595,9 @@ onMounted(loadList);
             <span class="text-muted-foreground text-xs">
               {{ $t('systemFile.transferHint') }}
             </span>
+            <span v-if="transferUrlInvalid" class="text-destructive text-xs">
+              {{ $t('systemFile.invalidUrl') }}
+            </span>
           </label>
 
           <label class="flex flex-col gap-1.5 text-sm">
@@ -617,7 +631,7 @@ onMounted(loadList);
           </Button>
           <Button
             type="button"
-            :disabled="transferring || !transferUrl.trim()"
+            :disabled="transferring || !transferHref"
             @click="submitTransfer"
           >
             {{ $t('systemFile.transferSubmit') }}
@@ -697,14 +711,17 @@ onMounted(loadList);
             </dt>
             <dd class="break-all">
               <a
-                v-if="detail?.url"
+                v-if="detailHref"
                 class="text-primary underline-offset-4 hover:underline"
-                :href="detail.url"
+                :href="detailHref"
                 rel="noopener noreferrer"
                 target="_blank"
               >
-                {{ detail.url }}
+                {{ detail?.url }}
               </a>
+              <span v-else-if="detail?.url" class="text-destructive">
+                {{ detail.url }} · {{ $t('systemFile.invalidUrl') }}
+              </span>
               <span v-else>—</span>
             </dd>
           </div>

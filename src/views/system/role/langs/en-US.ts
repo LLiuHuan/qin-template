@@ -22,7 +22,7 @@ export default {
     created: 'Role "{name}" was created',
     dataScope: 'Data scope',
     dataScopeHint:
-      'Data scope is display-only for now: the role edit API does not accept this field yet, and the backend data-scope flow is still pending.',
+      'Data scope is not part of the role edit form: use "Set data scope" on the row to change it.',
     deleteConfirm:
       'Deletion cannot be undone and only unreferenced leaf roles can be removed.',
     deleteTitle: 'Delete role "{name}"?',

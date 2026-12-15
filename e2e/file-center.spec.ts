@@ -190,7 +190,7 @@ test('删除提交 ID 数组，详情展示校验码与访问地址', async ({ p
   await expect(detail).toBeVisible({ timeout: 10_000 });
   await expect(detail.getByText('abc123')).toBeVisible();
   await expect(detail.getByText('logo.png', { exact: true })).toBeVisible();
-  await detail.getByRole('button', { name: '关闭' }).click();
+  await detail.getByRole('button', { name: '关闭', exact: true }).click();
 
   await page
     .getByRole('row')

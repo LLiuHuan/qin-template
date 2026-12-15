@@ -71,7 +71,10 @@ const isActive = computed(
         </span>
       </NavigationMenuTrigger>
 
-      <NavigationMenuContent class="w-60 md:w-60">
+      <!-- 二级菜单项较多时在面板内滚动，避免超出视口后被 viewport 裁掉。 -->
+      <NavigationMenuContent
+        class="max-h-[calc(100dvh-6rem)] w-60 scrollbar-thin overflow-y-auto overscroll-contain md:w-60"
+      >
         <ul class="space-y-1">
           <QinMenuItem
             v-for="child in visibleChildren"

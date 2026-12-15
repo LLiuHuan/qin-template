@@ -24,7 +24,7 @@ export default {
     id: 'ID',
     inboxEmpty: 'No messages',
     inboxRead: 'Read',
-    inboxReadAll: 'Mark all read',
+    inboxReadAll: 'Mark all as read',
     inboxReadAllDone: 'Marked {count} messages as read',
     inboxReadAllHint: 'Marks every message of the current kind as read',
     inboxSummary: '{total} messages',

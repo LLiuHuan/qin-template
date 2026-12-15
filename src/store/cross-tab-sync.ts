@@ -8,9 +8,15 @@ import { useTabbarStore } from '@/store/modules/tabbar';
 import {
   initializeCrossTabTransport,
   publishPreferenceSyncEvent,
+  shouldClearPersistedToken,
 } from '@/utils/cross-tab-sync';
 import { normalizePreferenceSnapshot } from '@/utils/preference';
-import { sessionStg, storageSessionKeys } from '@/utils/storage';
+import {
+  localStg,
+  sessionStg,
+  storageLocalKeys,
+  storageSessionKeys,
+} from '@/utils/storage';
 
 let disposeSync: (() => void) | undefined;
 
@@ -66,10 +72,22 @@ export function initializeCrossTabSync(router: Router): void {
       return;
     }
 
-    // 登录消息不携带 token：移除本窗口的私有旧 token 后，通过重新启动只读取
-    // 发送窗口已经写入的共享持久化会话。非“记住登录”会安全停留在登录页。
+    // 登录事件携带发送方写入的持久化 token：接收方先清掉本窗口私有 token，
+    // 再决定是否清理共享存储里的持久化 token，然后重启应用。
     if (event.type === 'login') {
       sessionStg.remove(storageSessionKeys.token);
+      // A 标签页「记住登录」留下的旧账号 token 会在 localStorage 里跨标签共享，
+      // B 标签页登录新账号后如果不清，旧账号仍会被后续请求/刷新复用，造成同浏览器
+      // 两账号并存。但发送方广播前已经写好新 token，此时共享存储里读到的就是事件
+      // 里的新 token；两者相等必须保留，否则会删掉新账号刚写入的「记住登录」凭据。
+      if (
+        shouldClearPersistedToken(
+          localStg.get(storageLocalKeys.token),
+          event.payload,
+        )
+      ) {
+        localStg.remove(storageLocalKeys.token);
+      }
       tabbarStore.clearTabs();
       globalThis.location.reload();
       return;

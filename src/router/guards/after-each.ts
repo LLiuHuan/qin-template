@@ -4,14 +4,15 @@ import NProgress from 'nprogress';
 import { nextTick } from 'vue';
 import { reportApplicationError } from '@/utils/error-reporter';
 import {
+  isDynamicImportError,
+  recoverFromStaleChunk,
+} from '../core/chunk-recovery';
+import {
   markPathAsLoaded,
   stopNavigationLoading,
 } from '../core/navigation-state';
 
 let removeProgressTimer: ReturnType<typeof setTimeout> | undefined;
-const chunkReloadKey = `${import.meta.env.VITE_STORAGE_PREFIX ?? 'qin'}:route-chunk-reload`;
-const chunkLoadErrorPattern =
-  /ChunkLoadError|CSS_CHUNK_LOAD_FAILED|Failed to fetch dynamically imported module|Importing a module script failed|Loading chunk [\d-]+ failed|error loading dynamically imported module/iu;
 
 /** 新导航开始前取消旧导航遗留的延迟移除，避免误删当前进度条。 */
 export function cancelProgressRemoval(): void {
@@ -34,11 +35,6 @@ export function setupAfterEachGuard(router: Router): void {
     if (!failure) {
       to.meta.loaded = true;
       markPathAsLoaded(to.path);
-      try {
-        sessionStorage.removeItem(chunkReloadKey);
-      } catch {
-        // Storage 被禁用不影响正常导航。
-      }
     }
     // 无论偏好是否在导航过程中变化，只要进度条已经启动就必须结束。
     if (NProgress.status) NProgress.done();
@@ -59,15 +55,8 @@ export function setupAfterEachGuard(router: Router): void {
       source: 'router',
     });
 
-    if (chunkLoadErrorPattern.test(String(error))) {
-      try {
-        if (!sessionStorage.getItem(chunkReloadKey)) {
-          sessionStorage.setItem(chunkReloadKey, '1');
-          globalThis.location.reload();
-        }
-      } catch {
-        // 无法记录重试状态时不要自动刷新，防止形成刷新循环。
-      }
-    }
+    // 分块失效（部署后旧资源 404）交给统一的自愈入口：一次性刷新 + 冷却窗口，
+    // 判定与冷却都在 chunk-recovery 里，避免两处各写一套正则和重试标记。
+    if (isDynamicImportError(error)) recoverFromStaleChunk();
   });
 }

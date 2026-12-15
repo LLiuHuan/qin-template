@@ -4,6 +4,7 @@ import { useEventListener } from '@vueuse/core';
 
 import type { FrameworkMenu } from '../menu';
 import { QinIcon } from '@/components/core/base';
+import { useLayoutScrollLock } from '@/composables/use-scroll-lock';
 import {
   CommandDialog,
   CommandEmpty,
@@ -34,6 +35,9 @@ const emit = defineEmits<{
   select: [path: string];
   'update:open': [open: boolean];
 }>();
+
+// 搜索弹层打开期间锁住布局滚动容器，与其它覆盖层的滚动行为保持一致
+useLayoutScrollLock(() => props.open);
 
 const flattenedMenus = computed(() => flattenMenus(props.menus));
 

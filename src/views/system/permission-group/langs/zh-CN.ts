@@ -21,6 +21,7 @@ export default {
     description: '描述',
     direct: '直接权限',
     edit: '编辑权限组',
+    expireAtPlaceholder: '0 = 长期有效',
     effective: '有效权限',
     empty: '暂无权限组',
     groupName: '权限组名称',

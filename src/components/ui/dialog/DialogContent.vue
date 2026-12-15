@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { DialogContentEmits, DialogContentProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
+import { computed } from 'vue';
 import { Cross2Icon } from '@radix-icons/vue';
 import { reactiveOmit } from '@vueuse/core';
 import {
@@ -10,6 +11,7 @@ import {
   useForwardPropsEmits,
 } from 'reka-ui';
 import { cn } from '@/utils/common';
+import { $t } from '@/locales';
 import DialogOverlay from './DialogOverlay.vue';
 
 defineOptions({
@@ -21,11 +23,17 @@ const props = withDefaults(
     DialogContentProps & {
       class?: HTMLAttributes['class'];
       showCloseButton?: boolean;
+      /** 关闭按钮的无障碍文案；默认「关闭对话框」，与页脚普通「关闭」按钮区分。 */
+      closeLabel?: string;
     }
   >(),
   {
+    closeLabel: '',
     showCloseButton: true,
   },
+);
+const resolvedCloseLabel = computed(() =>
+  props.closeLabel ? props.closeLabel : $t('common.closeDialog'),
 );
 const emits = defineEmits<DialogContentEmits>();
 
@@ -52,10 +60,10 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
       <DialogClose
         v-if="showCloseButton"
         data-slot="dialog-close"
-        class="ring-offset-background focus:ring-ring data-[state=open]:bg-accent data-[state=open]:text-muted-foreground absolute top-4 right-4 cursor-pointer rounded-xs opacity-70 transition-opacity hover:opacity-100 focus:ring-2 focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
+        class="data-[state=open]:bg-accent data-[state=open]:text-muted-foreground absolute top-4 right-4 cursor-pointer rounded-xs opacity-70 transition-opacity hover:opacity-100 focus:outline-hidden disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
       >
         <Cross2Icon />
-        <span class="sr-only">Close</span>
+        <span class="sr-only">{{ resolvedCloseLabel }}</span>
       </DialogClose>
     </DialogContent>
   </DialogPortal>

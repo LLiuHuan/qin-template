@@ -49,7 +49,7 @@ node scripts/create/index.mjs ./my-admin --ui naive --no-git
 
 升级机制（git 三方合并、剪枝冲突自动保持删除、覆盖层文件保留本地、离线 `--from-package`）见 [`ARCHITECTURE.md` §5.6–§5.7](ARCHITECTURE.md)；模板与清单在 [`templates/`](templates/README.md)。
 
-仓库自身的门禁：`pnpm run check`（fmt + lint + typecheck + 单测），以及 `pnpm run products:check`（六种产物各生成一遍并跑门禁，CI 里按库矩阵并行执行，`.github/workflows/products.yml`）。
+仓库自身的门禁：`pnpm run check`（fmt → lint → typecheck → scripts 类型检查 → 单测 → 依赖一致性 → 语言 key 一致性），以及 `pnpm run products:check`（六种产物各生成一遍并跑门禁，CI 里按库矩阵并行执行，`.github/workflows/products.yml`）。
 
 发布（两个 npm 包与版本策略）见 [`RELEASING.md`](RELEASING.md)；装好模板包后也可以用 `npm create qin-admin@latest my-admin -- --ui naive`。
 
@@ -75,7 +75,7 @@ pnpm test:watch
 pnpm test:e2e
 ```
 
-`test:e2e` 会启动本地开发服务并使用 Playwright Chromium 覆盖游客跳转、登录后全局搜索和移动端导航。首次运行前执行 `pnpm exec playwright install chromium`。
+`test:e2e` 会启动本地开发服务并使用 Playwright Chromium 覆盖 23 个 spec（登录/游客跳转、布局交互、偏好设置、返回顶部弹弓按钮、系统管理页、焦点/对比度无障碍、视觉基线 opt-in 等，默认 72 passed / 22 skipped）；只是快速冒烟可以只跑 `e2e/app.smoke.spec.ts`。首次运行前执行 `pnpm exec playwright install chromium`。
 
 ## 项目默认偏好
 
@@ -93,6 +93,8 @@ pnpm test:e2e
 ```
 
 推荐先在偏好面板中完成配置，点击“复制配置”，然后用复制结果完整覆盖 `src/preferences.json`。这是项目默认偏好的唯一配置入口，不需要修改或维护任何 TypeScript 文件。应用会识别项目默认偏好内容的变化，并在下一次启动时自动采用新的偏好基线；仅调整字段顺序不会触发重置。存储版本与兼容迁移由框架内部处理，项目使用者无需维护。
+
+顶栏小部件（`widget` 字段）按同一份偏好启停；其中通知中心默认关闭，需要宿主向 `LayoutHeaderActions` 注入 `:notifications` 与 `@notification-select`/`@notifications-read` 后再开启。
 
 新增 shadcn-vue 组件时使用：
 
@@ -167,13 +169,13 @@ iframe 默认启用 sandbox、严格来源 referrer policy、加载反馈、重�
 
 ## 国际化
 
-语言包加载能力位于 `src/locales`，框架内置的路由、布局、偏好面板、登录和异常页均使用语言键，默认提供简体中文和英文并开启语言切换入口。新增路由时应把 `meta.title` 配置为语言键；页面私有语言包可以放在对应页面的 `langs` 目录中，加载器会按对象层级递归合并。
+语言包加载能力位于 `src/locales`，框架内置的路由、布局、偏好面板、登录和异常页均使用语言键，默认提供简体中文和英文并开启语言切换入口。新增路由时应把 `meta.title` 配置为语言键；页面私有语言包可以放在对应页面的 `langs` 目录中，加载器会按对象层级递归合并。`pnpm run locales:check` 会扫描 `$t/$te` 字面量并校验中英两侧 key 都存在且数量一致（模板 overlay 只覆盖 `index.vue`、不覆盖 `langs/`，改 key 名后必须同步 overlay）。
 
 页面语言键应以业务域作为顶层命名空间，避免不同页面互相覆盖。简体中文是默认结构，英文语言包通过类型约束在编译阶段保持相同的键；插值参数也必须与默认语言一致。新增或删除公共文案时需同步维护两种语言。页面语言包与公共语言包键相同时以页面配置为准，同一语言下多个页面包按文件路径稳定合并。
 
 ## 持续集成
 
-`.github/workflows/quality.yml` 会在主分支推送和 Pull Request 时使用锁文件安装依赖，并执行格式、Lint、类型检查、Vitest 单元测试、生产构建、体积阈值检查和 Playwright 浏览器冒烟测试。`pnpm build:analyze` 可在本地构建后按原始体积和 Gzip 体积列出主要 JS/CSS 资源。
+`.github/workflows/quality.yml` 会在主分支推送和 Pull Request 时使用锁文件安装依赖，并执行格式、Lint、类型检查、Vitest 单元测试、生产构建、体积阈值检查和 全量 Playwright e2e（默认约 72 passed / 22 skipped）。`pnpm build:analyze` 可在本地构建后按原始体积和 Gzip 体积列出主要 JS/CSS 资源。
 
 ## 登录与用户会话
 

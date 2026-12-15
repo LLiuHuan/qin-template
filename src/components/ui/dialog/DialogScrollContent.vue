@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { DialogContentEmits, DialogContentProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
+import { computed } from 'vue';
 import { Cross2Icon } from '@radix-icons/vue';
 import { reactiveOmit } from '@vueuse/core';
 import {
@@ -11,14 +12,22 @@ import {
   useForwardPropsEmits,
 } from 'reka-ui';
 import { cn } from '@/utils/common';
+import { $t } from '@/locales';
 
 defineOptions({
   inheritAttrs: false,
 });
 
 const props = defineProps<
-  DialogContentProps & { class?: HTMLAttributes['class'] }
+  DialogContentProps & {
+    class?: HTMLAttributes['class'];
+    /** 关闭按钮的无障碍文案；默认「关闭对话框」，与页脚普通「关闭」按钮区分。 */
+    closeLabel?: string;
+  }
 >();
+const resolvedCloseLabel = computed(() =>
+  props.closeLabel ? props.closeLabel : $t('common.closeDialog'),
+);
 const emits = defineEmits<DialogContentEmits>();
 
 const delegatedProps = reactiveOmit(props, 'class');
@@ -58,7 +67,7 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
           class="hover:bg-secondary absolute top-4 right-4 rounded-md p-0.5 transition-colors"
         >
           <Cross2Icon class="h-4 w-4" />
-          <span class="sr-only">Close</span>
+          <span class="sr-only">{{ resolvedCloseLabel }}</span>
         </DialogClose>
       </DialogContent>
     </DialogOverlay>

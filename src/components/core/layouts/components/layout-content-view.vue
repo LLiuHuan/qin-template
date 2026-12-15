@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { onBeforeUnmount, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { useRoute } from 'vue-router';
 
 import type { Component } from 'vue';
 import type { TransitionPresetType } from '@/utils/preference';
@@ -12,6 +13,17 @@ import LayoutIframeView from './layout-iframe-view.vue';
 
 defineOptions({ name: 'LayoutContentView' });
 
+/**
+ * KeepAlive 缓存实例上限的兜底值。
+ *
+ * 与页签偏好 `tabbar.maxCount` 的校验上限（30，0 表示页签数量不限）对齐：
+ * 缓存上限必须能覆盖"可同时打开的页签数"，否则开满页签后最早的缓存会被静默淘汰，
+ * 切回旧页签时页面重新挂载，表单内容、滚动位置和筛选条件全部丢失。
+ * QinLayout 会按实际页签配置显式传入 `cacheMax`，这里的默认值只保证组件被独立使用时
+ * 不会无限缓存（内存不受控）。
+ */
+const DEFAULT_CACHE_MAX = 30;
+
 const props = withDefaults(
   defineProps<{
     /** 当前 RouterView 解析出的页面组件。 */
@@ -20,6 +32,8 @@ const props = withDefaults(
     componentKey: string;
     /** 是否缓存当前页面。 */
     keepAlive?: boolean;
+    /** 页面缓存实例上限，由布局按页签数量偏好（tabbar.maxCount）计算后传入。 */
+    cacheMax?: number;
     /** 是否让已打开的 iframe 在切换标签后继续驻留 DOM。 */
     iframeKeepAlive?: boolean;
     /** 是否显示延迟加载遮罩。 */
@@ -30,6 +44,7 @@ const props = withDefaults(
     transitionName?: TransitionPresetType;
   }>(),
   {
+    cacheMax: DEFAULT_CACHE_MAX,
     component: undefined,
     iframeKeepAlive: false,
     keepAlive: true,
@@ -37,6 +52,48 @@ const props = withDefaults(
     transitionEnable: true,
     transitionName: 'fade-slide',
   },
+);
+
+const route = useRoute();
+
+/**
+ * 当前页面是否应该进入 KeepAlive 缓存。
+ *
+ * 只把 `v-if` 挂到 KeepAlive 的**子组件**上：<KeepAlive> 本身必须始终挂载。
+ * 若把 `v-if` 挂在 <KeepAlive> 上，进入任一 `meta.keepAlive === false` 的页面时
+ * 整个 KeepAlive 会被卸载，其它页签已缓存的页面实例会一起销毁——切回那些页签时
+ * 全部重新挂载，表单、滚动位置和筛选条件丢失。
+ *
+ * iframe 页面由 LayoutIframeView 常驻渲染，不进入 KeepAlive。
+ */
+const cacheCurrentPage = computed(
+  () => props.keepAlive && !route.meta.iframeSrc,
+);
+
+/**
+ * 关闭动画时使用的过渡名。
+ *
+ * 样式里没有定义任何 `page-instant-*` 类，Vue 检测不到 enter/leave 的过渡时长，
+ * 会按"瞬时完成"处理，效果等同无动画。之所以不直接用 v-if 换掉整套结构：
+ * 运行期切换动画偏好时卸载 <KeepAlive> 会连带销毁所有页签已缓存的页面实例
+ * （表单、滚动位置与筛选条件全部丢失），必须保持结构与 <KeepAlive> 常挂载，
+ * 只切换过渡名来开启/关闭动画能力。
+ */
+const INSTANT_TRANSITION_NAME = 'page-instant';
+
+/** 实际生效的过渡名：动画关闭时切换为一个没有 CSS 定义的过渡名。 */
+const pageTransitionName = computed(() =>
+  props.transitionEnable ? props.transitionName : INSTANT_TRANSITION_NAME,
+);
+
+/**
+ * 离场页的绝对定位（以及 `:has(> .fade-*-active)` 的溢出裁剪）由
+ * `.page-route-leave-active` 提供；动画关闭时必须撤掉，避免瞬时过渡残留类名。
+ */
+const pageLeaveActiveClass = computed(() =>
+  props.transitionEnable
+    ? `${props.transitionName}-leave-active page-route-leave-active`
+    : undefined,
 );
 
 /** 导航耗时超过该值才展示遮罩，避免快速切换闪一下。 */
@@ -102,7 +159,7 @@ onBeforeUnmount(clearLoadingTimers);
 </script>
 
 <template>
-  <div class="page-route-container relative min-h-full">
+  <div class="page-route-container relative min-h-full flex-1">
     <LayoutIframeView
       :keep-alive="iframeKeepAlive ?? false"
       :refresh-key="componentKey"
@@ -126,38 +183,39 @@ onBeforeUnmount(clearLoadingTimers);
       </div>
     </Transition>
 
+    <!-- 缓存页面的过渡：<KeepAlive> 始终挂载，v-if 只作用于它的子组件，
+         决定"当前页面是否进入缓存"，因此切到不缓存的页面不会销毁其它页签的缓存实例。
+         动画开关只切换过渡名与离场类名，不卸载 <KeepAlive>：运行期关闭动画时若换掉
+         整套结构，所有页签的缓存实例会一起销毁。 -->
     <Transition
-      v-if="transitionEnable"
       appear
-      :leave-active-class="`${transitionName}-leave-active page-route-leave-active`"
-      :name="transitionName"
+      :leave-active-class="pageLeaveActiveClass"
+      :name="pageTransitionName"
     >
-      <KeepAlive v-if="keepAlive" :max="20">
+      <KeepAlive :max="cacheMax">
         <component
           :is="component"
-          v-if="!$route.meta.iframeSrc"
+          v-if="cacheCurrentPage"
           :key="componentKey"
         />
       </KeepAlive>
+    </Transition>
+    <!-- 非缓存页面不能和上面的 <KeepAlive> 放进同一个 <Transition>：那会让 Transition
+         同时看到 KeepAlive 与页面组件两个根节点（Vue 只允许一个子节点，会告警并丢失动画）；
+         也不能用包装节点包起来，包装节点会破坏 `.page-route-container:has(> .fade-*-active)`
+         依赖的直接子节点选择器与离场页的绝对定位。故单独使用一个过渡。
+         iframe 路由由 LayoutIframeView 常驻渲染，这里不再渲染路由占位组件，
+         避免 iframe 覆盖层下重复实例化。 -->
+    <Transition
+      appear
+      :leave-active-class="pageLeaveActiveClass"
+      :name="pageTransitionName"
+    >
       <component
         :is="component"
-        v-else-if="!$route.meta.iframeSrc"
+        v-if="!cacheCurrentPage && !route.meta.iframeSrc"
         :key="componentKey"
       />
     </Transition>
-    <template v-else>
-      <KeepAlive v-if="keepAlive" :max="20">
-        <component
-          :is="component"
-          v-if="!$route.meta.iframeSrc"
-          :key="componentKey"
-        />
-      </KeepAlive>
-      <component
-        :is="component"
-        v-else-if="!$route.meta.iframeSrc"
-        :key="componentKey"
-      />
-    </template>
   </div>
 </template>

@@ -41,6 +41,7 @@ import {
 } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { $t } from '@/locales';
+import { formatDateTime } from '@/utils/common';
 
 defineOptions({ name: 'ToolAddonsPage' });
 
@@ -96,10 +97,6 @@ const configPendingDelete = ref<AddonConfigRecord>();
 
 const canWriteConfigs = computed(() => configAddon.value?.registered === true);
 
-function pad(input: number): string {
-  return String(input).padStart(2, '0');
-}
-
 function createEmptyConfigForm(): AddonConfigFormState {
   return {
     addonName: '',
@@ -114,15 +111,6 @@ function createEmptyConfigForm(): AddonConfigFormState {
     type: 'string',
     value: '',
   };
-}
-
-function formatDateTime(value?: null | string): string {
-  if (!value) return '—';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(
-    date.getDate(),
-  )} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
 function groupLabel(group: number): string {
@@ -1169,7 +1157,7 @@ onMounted(loadList);
               </span>
               <textarea
                 v-model="configForm.tip"
-                class="border-input bg-background placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-ring/50 min-h-20 w-full rounded-md border px-3 py-2 text-sm shadow-xs transition-[color,border-color] outline-none focus-visible:ring-[3px]"
+                class="border-input bg-background placeholder:text-muted-foreground min-h-20 w-full rounded-md border px-3 py-2 text-sm shadow-xs transition-[color,border-color] outline-none"
                 maxlength="255"
                 :placeholder="$t('toolAddons.configTipPlaceholder')"
               ></textarea>

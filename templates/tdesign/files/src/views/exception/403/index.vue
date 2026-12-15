@@ -32,7 +32,7 @@ const router = useRouter();
       </p>
       <div class="mt-6 flex justify-center">
         <Button theme="primary" @click="router.replace('/auth/login')">
-          {{ $t('exception.backLogin') }}
+          {{ $t('exception.backHome') }}
         </Button>
       </div>
     </section>

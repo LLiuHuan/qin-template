@@ -35,7 +35,7 @@
     "build:analyze": "pnpm run build && pnpm run bundle:report",
     "bundle:check": "node scripts/bundle-size.mjs --check",
     "bundle:report": "node scripts/bundle-size.mjs",
-    "check": "pnpm run fmt:check && pnpm run lint && pnpm run typecheck && pnpm run types:check && pnpm run test && pnpm run deps:check",
+    "check": "pnpm run fmt:check && pnpm run lint && pnpm run typecheck && pnpm run types:check && pnpm run test && pnpm run deps:check && pnpm run locales:check",
     "create": "node scripts/create/index.mjs",
     "deps:check": "node scripts/check-deps.mjs",
     "dev": "vite",
@@ -55,7 +55,8 @@
     "test:e2e": "playwright test",
     "test:watch": "vitest",
     "typecheck": "vue-tsc -b",
-    "types:check": "tsc -p tsconfig.scripts.json"
+    "types:check": "tsc -p tsconfig.scripts.json",
+    "locales:check": "node scripts/check-locale-usage.mjs"
   },
   "dependencies": {
     "@iconify/vue": "^5.0.1",

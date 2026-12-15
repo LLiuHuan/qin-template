@@ -25,6 +25,7 @@ import {
   SheetTrigger,
 } from '@/components/ui/sheet';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useLayoutScrollLock } from '@/composables/use-scroll-lock';
 import { $t } from '@/locales';
 import { useSettingStore } from '@/store/modules/setting';
 import { useTabbarStore } from '@/store/modules/tabbar';
@@ -40,15 +41,13 @@ import AppearanceSettings from './components/appearance-settings.vue';
  * 其余三个页签按需加载，避免打开面板时一次性挂载四棵子树
  * （实测首开会有 50ms 级长任务，主要来自这里的同步渲染）。
  */
-const LayoutPreferences = defineAsyncComponent(
-  () => import('./components/layout-preferences.vue'),
-);
-const ShortcutSettings = defineAsyncComponent(
-  () => import('./components/shortcut-settings.vue'),
-);
-const GeneralSettings = defineAsyncComponent(
-  () => import('./components/general-settings.vue'),
-);
+const loadLayoutPreferences = () =>
+  import('./components/layout-preferences.vue');
+const loadShortcutSettings = () => import('./components/shortcut-settings.vue');
+const loadGeneralSettings = () => import('./components/general-settings.vue');
+const LayoutPreferences = defineAsyncComponent(loadLayoutPreferences);
+const ShortcutSettings = defineAsyncComponent(loadShortcutSettings);
+const GeneralSettings = defineAsyncComponent(loadGeneralSettings);
 /*
  * 异步组件首次渲染会有短暂空白，用最小高度的占位撑住布局，
  * 避免页签内容区高度从 0 跳到真实高度时出现一次回流闪烁。
@@ -70,6 +69,8 @@ const settingStore = useSettingStore();
 const tabbarStore = useTabbarStore();
 const preferences = settingStore.preferences;
 const open = defineModel<boolean>('open', { default: false });
+// 偏好设置打开期间锁住布局滚动容器，避免弹层后面的内容跟着滚动
+useLayoutScrollLock(open);
 const FLOATING_BUTTON_DEFAULT_CENTER_RATIO = 0.42;
 const FLOATING_BUTTON_FALLBACK_SIZE = 40;
 const FLOATING_BUTTON_VIEWPORT_GAP = 12;
@@ -112,6 +113,21 @@ const scrollContainer = ref<HTMLElement>();
 const activeTab = ref<'appearance' | 'general' | 'layout' | 'shortcut'>(
   'appearance',
 );
+/**
+ * 已经打开过的分类。
+ *
+ * 页签内容是异步组件，第一次切换时 chunk 还没到，Suspense 会先渲染 280px 占位，
+ * 内容区高度随之塌缩再展开，看起来就是「第一次切页签抖一下」。除了在面板打开时
+ * 预取 chunk，访问过的分类还要用 `force-mount` 常驻，来回切才不会再重新挂载。
+ */
+const visitedTabs = ref<Set<string>>(new Set(['appearance']));
+/**
+ * 异步分类未加载完时的占位高度。
+ *
+ * 占位如果比当前内容矮，切页签时内容区会先塌缩再展开（用户感知为「抖一下」）。
+ * 切换前先量一次当前内容高度，让占位至少保持同样的高度，只会「撑高」不会「塌陷」。
+ */
+const fallbackMinHeight = ref(SETTINGS_FALLBACK_MIN_HEIGHT);
 const tabs = computed(() => [
   {
     component: AppearanceSettings,
@@ -192,8 +208,29 @@ function handleKeydown(event: KeyboardEvent) {
     settingStore.preferences.shortcutKeys.globalEscape &&
     event.key === 'Escape'
   ) {
+    // 面板里还会弹出确认框（如「清空偏好并退出登录」）：那一层自己处理 Esc，
+    // 这里若继续关面板，用户按一次 Esc 会连确认框和整块设置面板一起关掉。
+    if (isNestedOverlayEscapeOwner(event.target)) return;
     open.value = false;
   }
+}
+
+/** 面板内嵌的浮层选择器；不含面板自身的 sheet，否则 Esc 永远关不掉面板。 */
+const NESTED_OVERLAY_SELECTOR = [
+  '[role="alertdialog"][data-state="open"]',
+  '[data-slot="dialog-content"][data-state="open"]',
+  '.n-modal',
+  '.n-drawer',
+  '.ant-modal-root',
+  '.el-overlay.is-message-box',
+  '.t-dialog__ctx',
+].join(',');
+
+/** 判断 Esc 是否发生在面板内的嵌套浮层里（这些浮层优先消费 Esc）。 */
+function isNestedOverlayEscapeOwner(origin: EventTarget | null): boolean {
+  if (typeof Element === 'undefined') return false;
+  if (!(origin instanceof Element)) return false;
+  return Boolean(origin.closest(NESTED_OVERLAY_SELECTOR));
 }
 
 function clampFloatingButtonTop(top: number) {
@@ -314,10 +351,32 @@ useEventListener(globalThis, 'resize', () => {
 
 void nextTick(syncFloatingButtonToEdge);
 
+function handleActiveTabChange(value: string | number) {
+  fallbackMinHeight.value = Math.max(
+    SETTINGS_FALLBACK_MIN_HEIGHT,
+    scrollContainer.value?.scrollHeight ?? 0,
+  );
+  activeTab.value = String(value) as typeof activeTab.value;
+}
+
 /** 切换分类时回到内容顶部，避免沿用上一分类的滚动位置。 */
-watch(activeTab, async () => {
+watch(activeTab, async (value) => {
+  visitedTabs.value.add(value);
   await nextTick();
   if (scrollContainer.value) scrollContainer.value.scrollTop = 0;
+});
+
+/*
+ * 面板打开时预取三个异步分类的 chunk：用户从「外观」切到其它页签通常会隔几百毫秒，
+ * 预取完成后首次切换只剩一次微任务，占位只出现一帧，几乎不可见。
+ */
+watch(open, (value) => {
+  if (!value) return;
+  void Promise.all([
+    loadLayoutPreferences(),
+    loadShortcutSettings(),
+    loadGeneralSettings(),
+  ]);
 });
 
 useEventListener(globalThis, 'keydown', handleKeydown);
@@ -410,7 +469,11 @@ useEventListener(globalThis, 'keydown', handleKeydown);
         class="min-h-0 flex-1 overflow-y-auto"
         data-slot="preferences-scroll-area"
       >
-        <Tabs v-model="activeTab" class="gap-0">
+        <Tabs
+          :model-value="activeTab"
+          class="gap-0"
+          @update:model-value="handleActiveTabChange"
+        >
           <div
             :class="{
               'sticky top-0 z-10':
@@ -437,7 +500,8 @@ useEventListener(globalThis, 'keydown', handleKeydown);
               v-for="tab in tabs"
               :key="tab.value"
               :value="tab.value"
-              class="m-0"
+              :force-mount="visitedTabs.has(tab.value)"
+              class="m-0 data-[state=inactive]:hidden"
             >
               <div class="preference-tab-content">
                 <Suspense>
@@ -445,7 +509,7 @@ useEventListener(globalThis, 'keydown', handleKeydown);
                   <template #fallback>
                     <div
                       :style="{
-                        minHeight: `${SETTINGS_FALLBACK_MIN_HEIGHT}px`,
+                        minHeight: `${fallbackMinHeight}px`,
                       }"
                     />
                   </template>

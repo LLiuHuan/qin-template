@@ -40,6 +40,7 @@ import {
 } from '@/components/ui/select';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { $t } from '@/locales';
+import { formatDateTime, saveBlob } from '@/utils/common';
 
 defineOptions({ name: 'SystemLogCenterPage' });
 
@@ -318,26 +319,19 @@ function pad(input: number): string {
   return String(input).padStart(2, '0');
 }
 
+/** 审计时间可能是 gtime 文本，按偏好时区展示；非法文本保留原值便于排查。 */
 function formatIso(value: unknown): string {
   if (typeof value !== 'string' || !value) return '—';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(
-    date.getDate(),
-  )} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(
-    date.getSeconds(),
-  )}`;
+  return formatDateTime(value, { fallback: value, withSeconds: true });
 }
 
 function formatUnixSeconds(value: unknown): string {
   const seconds = Number(value);
   if (!Number.isFinite(seconds) || seconds <= 0) return '—';
-  const date = new Date(seconds * 1000);
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(
-    date.getDate(),
-  )} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(
-    date.getSeconds(),
-  )}`;
+  return formatDateTime(seconds * 1000, {
+    fallback: '—',
+    withSeconds: true,
+  });
 }
 
 function toUnixSeconds(value: string): number {
@@ -499,12 +493,7 @@ async function submitExport(): Promise<void> {
       buildParams(),
       Number(exportForm.limit),
     );
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = filename;
-    anchor.click();
-    URL.revokeObjectURL(url);
+    saveBlob(blob, filename);
     exportVisible.value = false;
     notify($t('systemLog.exported'));
   } catch {

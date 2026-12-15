@@ -1,5 +1,13 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import {
+  computed,
+  onActivated,
+  onDeactivated,
+  onMounted,
+  onUnmounted,
+  ref,
+  watch,
+} from 'vue';
 
 import MonitorAPI from '@/api/core/monitor';
 import type { MonitorHostSnapshot } from '@/api/core/monitor';
@@ -16,6 +24,7 @@ import {
 } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { $t } from '@/locales';
+import { formatDateTime } from '@/utils/common';
 
 defineOptions({ name: 'SystemMonitorPage' });
 
@@ -35,6 +44,14 @@ const autoRefresh = ref(true);
 const intervalSeconds = ref('15');
 
 let refreshTimer: ReturnType<typeof setInterval> | undefined;
+/**
+ * 页面是否处于激活状态。
+ *
+ * 系统页默认进 KeepAlive，离开页签后组件不会卸载；如果只靠 `onUnmounted` 停表，
+ * 后台页签会一直按 15s 打接口。这里用 `onActivated/onDeactivated` 管理，
+ * 并在浏览器标签隐藏（`visibilitychange`）时一并暂停。
+ */
+let pageActive = true;
 /** 轻量模式在请求在途时被切换，等当前请求结束后再补采一次。 */
 let liteChangePending = false;
 
@@ -109,20 +126,14 @@ const swapPercent = computed(() => {
   return (value.swapUsed / value.swapTotal) * 100;
 });
 
-function pad(input: number): string {
-  return String(input).padStart(2, '0');
-}
-
-/** 后端时间字段一律是 Unix 秒，这里按浏览器本地时区展示。 */
+/** 后端时间字段一律是 Unix 秒，这里按偏好时区展示。 */
 function formatUnixSeconds(value?: number): string {
   const seconds = Number(value);
   if (!Number.isFinite(seconds) || seconds <= 0) return EMPTY;
-  const date = new Date(seconds * 1000);
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(
-    date.getDate(),
-  )} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(
-    date.getSeconds(),
-  )}`;
+  return formatDateTime(seconds * 1000, {
+    fallback: EMPTY,
+    withSeconds: true,
+  });
 }
 
 /** 运行时长只保留两个量级，避免出现「3 天 4 小时 5 分 6 秒」这种噪声。 */
@@ -204,13 +215,24 @@ function stopTimer(): void {
 
 function startTimer(): void {
   stopTimer();
-  if (!autoRefresh.value) return;
+  if (!autoRefresh.value || !pageActive) return;
+  if (globalThis.document?.visibilityState === 'hidden') return;
   refreshTimer = setInterval(
     () => {
       void loadSnapshot();
     },
     Number(intervalSeconds.value) * 1000,
   );
+}
+
+/** 标签页重新可见时立刻补采一次，再恢复轮询，避免看到过期快照。 */
+function handleVisibilityChange(): void {
+  if (globalThis.document.visibilityState === 'visible') {
+    if (pageActive && autoRefresh.value) void loadSnapshot();
+    startTimer();
+    return;
+  }
+  stopTimer();
 }
 
 /** 手动刷新与自动刷新共用同一入口，并跳过重叠请求避免旧快照覆盖新快照。 */
@@ -244,9 +266,29 @@ watch(lite, () => {
 onMounted(() => {
   void loadSnapshot();
   startTimer();
+  globalThis.document?.addEventListener(
+    'visibilitychange',
+    handleVisibilityChange,
+  );
 });
 
-onUnmounted(stopTimer);
+onActivated(() => {
+  pageActive = true;
+  startTimer();
+});
+
+onDeactivated(() => {
+  pageActive = false;
+  stopTimer();
+});
+
+onUnmounted(() => {
+  stopTimer();
+  globalThis.document?.removeEventListener(
+    'visibilitychange',
+    handleVisibilityChange,
+  );
+});
 </script>
 
 <template>

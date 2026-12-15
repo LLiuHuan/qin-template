@@ -14,6 +14,6 @@
     "styleType": "card"
   },
   "widget": {
-    "notification": true
+    "notification": false
   }
 }

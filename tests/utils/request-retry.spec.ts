@@ -3,6 +3,7 @@ import type { AxiosError } from 'axios';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
+  applySilentRetryFlag,
   isTransientRequestError,
   retryTransientRequest,
 } from '@/utils/request';
@@ -99,5 +100,81 @@ describe('retryTransientRequest', () => {
     });
     expect(onRetry).toHaveBeenCalledTimes(1);
     expect(onRetry.mock.calls[0]?.[1]).toBe(1);
+  });
+});
+
+describe('retryTransientRequest 的静默标记', () => {
+  /** 模拟请求拦截器：每次尝试都把重试上下文抄到 config 上并记录结果。 */
+  function recordSilentFlags(): {
+    flags: Array<boolean | undefined>;
+    mark: (config: Record<string, unknown>) => void;
+  } {
+    const flags: Array<boolean | undefined> = [];
+    return {
+      flags,
+      mark(config) {
+        flags.push(applySilentRetryFlag(config).silentError);
+      },
+    };
+  }
+
+  it('前 N-1 次尝试带 silentError，最后一次不带', async () => {
+    const { flags, mark } = recordSilentFlags();
+    const task = vi.fn(async () => {
+      mark({ url: '/user/info' });
+      if (flags.length < 3) throw httpError(500);
+      return 'recovered';
+    });
+
+    await expect(
+      retryTransientRequest(task, {
+        sleep: vi.fn().mockResolvedValue(undefined),
+      }),
+    ).resolves.toBe('recovered');
+    expect(flags).toEqual([true, true, false]);
+  });
+
+  it('重试次数耗尽时最后一次不静默，保证仍会提示一次', async () => {
+    const { flags, mark } = recordSilentFlags();
+    const lastError = httpError(500);
+    const task = vi.fn(async () => {
+      mark({ url: '/menu/all' });
+      throw flags.length === 1 ? httpError(503) : lastError;
+    });
+
+    await expect(
+      retryTransientRequest(task, {
+        attempts: 1,
+        sleep: vi.fn().mockResolvedValue(undefined),
+      }),
+    ).rejects.toBe(lastError);
+    expect(flags).toEqual([true, false]);
+  });
+
+  it('重试结束（成功或最终失败）后不再给后续请求打标记', async () => {
+    await retryTransientRequest(
+      vi.fn().mockRejectedValueOnce(httpError(500)).mockResolvedValue('ok'),
+      { sleep: vi.fn().mockResolvedValue(undefined) },
+    );
+    expect(applySilentRetryFlag({}).silentError).toBe(false);
+
+    await expect(
+      retryTransientRequest(vi.fn().mockRejectedValue(httpError(500)), {
+        attempts: 1,
+        sleep: vi.fn().mockResolvedValue(undefined),
+      }),
+    ).rejects.toBeDefined();
+    expect(applySilentRetryFlag({}).silentError).toBe(false);
+  });
+
+  it('非瞬时错误提前中断后也不会残留标记', async () => {
+    const original = httpError(400);
+
+    await expect(
+      retryTransientRequest(vi.fn().mockRejectedValue(original), {
+        sleep: vi.fn().mockResolvedValue(undefined),
+      }),
+    ).rejects.toBe(original);
+    expect(applySilentRetryFlag({}).silentError).toBe(false);
   });
 });

@@ -8,6 +8,8 @@ interface LayoutScrollOptions {
   headerFixed: Readonly<Ref<boolean>>;
   headerHeight: () => number;
   isFullContent: Readonly<Ref<boolean>>;
+  /** 当前打开的页签路径，用于清理已关闭页签的滚动位置缓存。 */
+  openPaths: () => readonly string[];
   routePath: () => string;
 }
 
@@ -38,7 +40,17 @@ export function useLayoutScroll(options: LayoutScrollOptions) {
   /** 路由或模式变化后恢复顶栏，避免新页面继承上一页的隐藏状态。 */
   function resetHeaderVisibility() {
     headerHidden.value = false;
-    lastContentScrollTop.value = contentScroller.value?.scrollTop ?? 0;
+    // 必须读「当前布局真正在滚动的元素」：非 fixed 顶栏时是 layoutScroller，
+    // 用 contentScroller 会拿到陈旧基准（甚至 undefined），换页后一滚动就误隐顶栏。
+    lastContentScrollTop.value = getActiveScrollElement()?.scrollTop ?? 0;
+  }
+
+  /** 只保留仍打开的页签的滚动位置，避免 Map 随访问过的页面无界增长。 */
+  function pruneScrollPositions() {
+    const alive = new Set(options.openPaths());
+    for (const key of scrollPositions.keys()) {
+      if (!alive.has(key)) scrollPositions.delete(key);
+    }
   }
 
   /** 向下滚动隐藏顶栏，向上滚动立即恢复，页面顶部始终保持显示。 */
@@ -75,7 +87,7 @@ export function useLayoutScroll(options: LayoutScrollOptions) {
     lastPointerY = event.clientY;
     if (!options.headerAuto.value) return;
 
-    const scrollTop = contentScroller.value?.scrollTop ?? 0;
+    const scrollTop = getActiveScrollElement()?.scrollTop ?? 0;
     const headerHeight = options.headerHeight();
     if (scrollTop <= headerHeight) {
       headerHidden.value = false;
@@ -87,6 +99,7 @@ export function useLayoutScroll(options: LayoutScrollOptions) {
   }
 
   watch(options.routePath, async (path, previousPath) => {
+    pruneScrollPositions();
     const previousScroller = getActiveScrollElement();
     if (previousPath && previousScroller) {
       scrollPositions.set(previousPath, previousScroller.scrollTop);

@@ -44,6 +44,7 @@ import {
 } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { $t } from '@/locales';
+import { formatDateTime } from '@/utils/common';
 
 defineOptions({ name: 'SystemNoticeManagePanel' });
 
@@ -131,14 +132,10 @@ function receiverText(row: NoticeRecord): string {
     : String(row.receiverNum);
 }
 
+/** 通知时间按偏好时区展示，非法文本保留原值便于排查。 */
 function formatTimestamp(value?: string): string {
   if (!value) return '—';
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return value;
-  const pad = (input: number): string => String(input).padStart(2, '0');
-  return `${parsed.getFullYear()}-${pad(parsed.getMonth() + 1)}-${pad(
-    parsed.getDate(),
-  )} ${pad(parsed.getHours())}:${pad(parsed.getMinutes())}`;
+  return formatDateTime(value, { fallback: value });
 }
 
 /**
@@ -617,7 +614,7 @@ onMounted(loadList);
             <!-- The project has no textarea component, so reuse the input visual spec. -->
             <textarea
               v-model="form.content"
-              class="border-input placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-ring/50 dark:bg-input/30 min-h-32 w-full rounded-md border bg-transparent px-3 py-2 text-sm transition-[color,box-shadow] outline-none focus-visible:ring-[3px]"
+              class="border-input placeholder:text-muted-foreground dark:bg-input/30 min-h-32 w-full rounded-md border bg-transparent px-3 py-2 text-sm transition-[color,box-shadow] outline-none"
               :placeholder="$t('systemNotice.contentPlaceholder')"
             ></textarea>
           </label>

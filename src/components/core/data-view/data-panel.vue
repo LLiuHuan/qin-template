@@ -24,7 +24,7 @@ withDefaults(
         </h2>
         <p
           v-if="description"
-          class="text-muted-foreground text-xs leading-5 break-words"
+          class="text-muted-foreground text-xs leading-5 wrap-break-word"
         >
           {{ description }}
         </p>

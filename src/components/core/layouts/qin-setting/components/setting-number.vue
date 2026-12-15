@@ -46,7 +46,7 @@ function update(value: number | undefined): void {
       <NumberFieldContent class="w-24">
         <NumberFieldDecrement
           :aria-label="$t('common.decrease', { label })"
-          class="text-muted-foreground hover:text-primary left-px flex size-[30px] cursor-pointer items-center justify-center rounded-l-sm p-0 transition-colors"
+          class="text-muted-foreground hover:bg-muted hover:text-foreground left-px flex size-[30px] cursor-pointer items-center justify-center rounded-l-sm p-0 transition-colors"
         />
         <NumberFieldInput
           :aria-label="label"
@@ -54,7 +54,7 @@ function update(value: number | undefined): void {
         />
         <NumberFieldIncrement
           :aria-label="$t('common.increase', { label })"
-          class="text-muted-foreground hover:text-primary right-px flex size-[30px] cursor-pointer items-center justify-center rounded-r-sm p-0 transition-colors"
+          class="text-muted-foreground hover:bg-muted hover:text-foreground right-px flex size-[30px] cursor-pointer items-center justify-center rounded-r-sm p-0 transition-colors"
         />
       </NumberFieldContent>
     </NumberField>

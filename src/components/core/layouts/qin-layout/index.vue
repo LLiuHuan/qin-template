@@ -104,8 +104,9 @@ const props = withDefaults(defineProps<QinLayoutProps>(), {
   tabbarWheelable: TabbarDefaults.wheelable,
   footerEnable: FooterDefaults.enable,
   footerFixed: FooterDefaults.fixed,
+  footerCopyright: null,
   footerHeight: FooterDefaults.height,
-  footerText: 'Qin Admin',
+  footerText: '',
 });
 
 const emit = defineEmits<QinLayoutEmits>();
@@ -115,6 +116,23 @@ const contentMaximized = ref(false);
 const mobileMenuWidth = computed(() =>
   Math.min(Math.max(props.sidebarWidth + 64, 300), 360),
 );
+/**
+ * KeepAlive 缓存上限的保底值：偏好 `tabbar.maxCount` 的校验范围是 0~30，
+ * 其中 0 表示页签数量不限（见 `TabbarDefaults.maxCount` 与 `validation.ts`）。
+ * 缓存上限至少要覆盖"可同时打开的最大页签数"（30），否则页签开得比缓存多时最早的
+ * 缓存会被静默淘汰，切回旧页签会重新挂载页面，表单、滚动位置和筛选条件全部丢失。
+ * `maxCount` 为 0 表示页签数量不限，缓存不能用 30 兜底（开满 30 个页签后仍会
+ * 淘汰活缓存），改为更宽的上限；`maxCount` 更大时跟随它。
+ */
+const CACHE_MAX_FLOOR = 30;
+/** 「页签不限」时的缓存兜底：只防止无限缓存，不再限制正常使用。 */
+const CACHE_MAX_UNLIMITED = 100;
+/** 页面缓存实例上限，由页签数量偏好 `tabbar.maxCount` 驱动。 */
+const contentCacheMax = computed(() => {
+  const maxCount = props.tabbarMaxCount ?? 0;
+  if (maxCount <= 0) return CACHE_MAX_UNLIMITED;
+  return Math.max(CACHE_MAX_FLOOR, maxCount);
+});
 const tabbarStore = useTabbarStore();
 const { tabs } = storeToRefs(tabbarStore);
 /**
@@ -156,9 +174,10 @@ const {
   activeTopMenuPath,
   currentTopMenu,
   desktopSidebarWidth,
+  displayedExtraSidebarTitle,
+  displayedSidebarMenus,
   dualExtraFloating,
   dualExtraVisible,
-  extraSidebarTitle,
   handleMenuSelect,
   handleMixedCollapsedUpdate,
   handleRailMenuEnter,
@@ -179,7 +198,6 @@ const {
   sidebarExtraCollapsed,
   sidebarExtraFixed,
   sidebarHoverExpanded,
-  sidebarMenus,
   sidebarMixedCollapsed,
   sidebarVisualCollapsed,
   toggleExtraFixed,
@@ -216,12 +234,48 @@ const {
   headerFixed,
   headerHeight: () => props.headerHeight,
   isFullContent,
+  openPaths: () => tabs.value.map((tab) => tab.key),
   routePath: () => route.fullPath,
 });
 const visibleHeaderHeight = computed(() =>
   showHeader.value && !headerHidden.value ? props.headerHeight : 0,
 );
 const currentContentKey = computed(() => cacheKeyFor(route.fullPath));
+/**
+ * 内容区是否自己承担滚动。
+ *
+ * fixed 顶栏时页头和页签固定，由内容滚动容器负责滚动；static 顶栏时整页由布局
+ * 外层滚动。内容最大化后容器 `fixed inset-0` 脱离文档流，static 模式下外层滚动
+ * 已经失效，必须同样交给内容滚动容器，否则页面完全无法滚动。
+ */
+const contentOwnsScroll = computed(
+  () => headerFixed.value || contentMaximized.value,
+);
+
+/** 回到顶部：最大化且顶栏非 fixed 时按唯一标记定位实际滚动容器。 */
+function scrollToLayoutTop() {
+  // useLayoutScroll 在 static 模式仍以布局外层为滚动目标，最大化后实际滚动的是
+  // 内容区，直接调用它会滚错元素，因此按 `data-layout-scroller`（与滚动锁同源）。
+  if (contentMaximized.value && !headerFixed.value) {
+    document
+      .querySelector<HTMLElement>('[data-layout-scroller]')
+      ?.scrollTo({ behavior: 'smooth', top: 0 });
+    return;
+  }
+  scrollToTop();
+}
+
+// 静态顶栏最大化后滚动容器从布局外层切换为内容区，useLayoutScroll 的滚动位置
+// 恢复仍指向外层；这里在路由切换后把内容区滚回顶部，避免新页面沿用上一页偏移。
+watch(
+  () => route.fullPath,
+  () => {
+    if (!contentMaximized.value || headerFixed.value) return;
+    document
+      .querySelector<HTMLElement>('[data-layout-scroller]')
+      ?.scrollTo({ top: 0 });
+  },
+);
 
 watch(currentLayout, () => {
   resetTransientNavigation();
@@ -233,10 +287,13 @@ watch(
   () => props.headerMode,
   () => resetHeaderVisibility(),
 );
-async function refreshCurrentContent() {
-  if (!(await confirmPageLeave([route.fullPath]))) return;
+async function refreshCurrentContent(): Promise<boolean> {
+  if (!(await confirmPageLeave([route.fullPath]))) return false;
   refreshContent(route.fullPath);
+  return true;
 }
+
+defineExpose({ refreshCurrentContent });
 </script>
 
 <template>
@@ -244,7 +301,8 @@ async function refreshCurrentContent() {
     v-if="isFullContent"
     ref="layoutScroller"
     :aria-hidden="contentInert || undefined"
-    class="bg-background-deep h-dvh overflow-auto"
+    class="qin-layout-scroller bg-background-deep h-dvh overflow-auto"
+    data-layout-scroller
     :inert="contentInert"
     @scroll.passive="handleLayoutScroll"
   >
@@ -281,7 +339,12 @@ async function refreshCurrentContent() {
     :inert="contentInert"
   >
     <LayoutRail
-      v-if="isSidebarMixedNav && hasSidebar && !resolvedIsMobile"
+      v-if="
+        isSidebarMixedNav &&
+        hasSidebar &&
+        !resolvedIsMobile &&
+        railMenus.length > 0
+      "
       :active="resolvedRailActivePath"
       :collapsed="sidebarMixedCollapsed"
       :collapse-width="sideCollapseWidth"
@@ -312,7 +375,7 @@ async function refreshCurrentContent() {
         hasRail ? dualExtraFloating : sidebarCollapsed && sidebarHoverExpanded
       "
       :footer-floating="hasRail"
-      :header-title="hasRail ? extraSidebarTitle : undefined"
+      :header-title="hasRail ? displayedExtraSidebarTitle : undefined"
       :logo-src="logoSrc"
       :logo-src-dark="logoSrcDark"
       :logo-height="headerHeight"
@@ -333,8 +396,8 @@ async function refreshCurrentContent() {
           :accordion="navigationAccordion"
           :auto-activate-child="sidebarAutoActivateChild"
           :collapsed="sidebarVisualCollapsed"
-          :collapsed-show-title="sidebarCollapsedShowTitle"
-          :menus="sidebarMenus"
+          :collapsed-show-title="hasRail ? false : sidebarCollapsedShowTitle"
+          :menus="displayedSidebarMenus"
           :style-type="navigationStyleType"
           @select="handleMenuSelect"
         />
@@ -356,8 +419,13 @@ async function refreshCurrentContent() {
 
     <div
       ref="layoutScroller"
-      :class="headerFixed ? 'overflow-hidden' : 'overflow-auto'"
+      :class="
+        contentOwnsScroll
+          ? 'overflow-hidden'
+          : 'qin-layout-scroller overflow-auto'
+      "
       class="flex min-w-0 flex-1 flex-col"
+      :data-layout-scroller="contentOwnsScroll ? undefined : 'true'"
       @mousemove="handleLayoutPointerMove"
       @scroll.passive="handleLayoutScroll"
     >
@@ -432,7 +500,12 @@ async function refreshCurrentContent() {
         class="flex"
       >
         <LayoutRail
-          v-if="isHeaderMixedNav && hasSidebar && !resolvedIsMobile"
+          v-if="
+            isHeaderMixedNav &&
+            hasSidebar &&
+            !resolvedIsMobile &&
+            railMenus.length > 0
+          "
           :active="resolvedRailActivePath"
           :collapsed="sidebarMixedCollapsed"
           :collapse-width="sideCollapseWidth"
@@ -466,10 +539,10 @@ async function refreshCurrentContent() {
               : sidebarCollapsed && sidebarHoverExpanded
           "
           :footer-floating="hasRail"
-          :header-title="hasRail ? extraSidebarTitle : undefined"
+          :header-title="hasRail ? displayedExtraSidebarTitle : undefined"
           :logo-height="headerHeight"
           :theme="hasRail ? sidebarThemeSub : sidebarTheme"
-          :title="extraSidebarTitle ?? currentTopMenu?.name ?? title"
+          :title="displayedExtraSidebarTitle ?? currentTopMenu?.name ?? title"
           :reserved-width="dualExtraFloating ? 0 : sideCollapseWidth"
           :visible="!hasRail || dualExtraVisible"
           :width="desktopSidebarWidth"
@@ -483,8 +556,10 @@ async function refreshCurrentContent() {
               :accordion="navigationAccordion"
               :auto-activate-child="sidebarAutoActivateChild"
               :collapsed="sidebarVisualCollapsed"
-              :collapsed-show-title="sidebarCollapsedShowTitle"
-              :menus="sidebarMenus"
+              :collapsed-show-title="
+                hasRail ? false : sidebarCollapsedShowTitle
+              "
+              :menus="displayedSidebarMenus"
               :style-type="navigationStyleType"
               @select="handleMenuSelect"
             />
@@ -506,7 +581,7 @@ async function refreshCurrentContent() {
 
         <div
           :class="{
-            'overflow-hidden': headerFixed,
+            'overflow-hidden': contentOwnsScroll,
             'bg-background fixed inset-0 z-40': contentMaximized,
           }"
           class="flex min-w-0 flex-1 flex-col"
@@ -531,8 +606,13 @@ async function refreshCurrentContent() {
           />
           <div
             ref="contentScroller"
-            :class="headerFixed ? 'overflow-auto' : 'overflow-visible'"
+            :class="
+              contentOwnsScroll
+                ? 'qin-layout-scroller overflow-auto'
+                : 'overflow-visible'
+            "
             class="flex min-h-0 flex-1 flex-col"
+            :data-layout-scroller="contentOwnsScroll ? 'true' : undefined"
             @scroll.passive="handleContentScroll"
           >
             <QinContent
@@ -547,6 +627,7 @@ async function refreshCurrentContent() {
               <slot name="content">
                 <RouterView v-slot="{ Component }">
                   <LayoutContentView
+                    :cache-max="contentCacheMax"
                     :component="Component"
                     :component-key="currentContentKey"
                     :iframe-keep-alive="tabbarEnable && tabbarKeepAlive"
@@ -562,6 +643,7 @@ async function refreshCurrentContent() {
             </QinContent>
             <QinFooter
               v-if="showFooter && !footerFixed && !contentMaximized"
+              :copyright="footerCopyright"
               :fixed="false"
               :height="footerHeight"
               :text="footerText"
@@ -571,6 +653,7 @@ async function refreshCurrentContent() {
           </div>
           <QinFooter
             v-if="showFooter && footerFixed && !contentMaximized"
+            :copyright="footerCopyright"
             fixed
             :height="footerHeight"
             :text="footerText"
@@ -582,7 +665,7 @@ async function refreshCurrentContent() {
     </div>
   </div>
 
-  <LayoutBackTop :visible="backTopVisible" @click="scrollToTop" />
+  <LayoutBackTop :visible="backTopVisible" @click="scrollToLayoutTop" />
 
   <LayoutMobileDrawer
     v-if="!isFullContent"

@@ -8,6 +8,7 @@ import { LayoutOptions } from './layout';
 import { NavigationStyleOptions } from './navigation';
 import { ThemeModeOptions } from './theme';
 import { isTransitionPreset } from './transition';
+import { WIDGET_KEYS, WIDGET_USER_MENU_KEYS } from './widget-layout';
 
 type PreferenceValidator = (value: unknown) => boolean;
 
@@ -27,6 +28,34 @@ const isNumberInRange =
     value >= minimum &&
     value <= maximum;
 
+/** 可选链接：允许留空，非空时必须是 http(s) 绝对地址，避免页脚渲染出伪协议。 */
+const isOptionalHttpUrl = (value: unknown): boolean => {
+  if (value === '') return true;
+  if (typeof value !== 'string') return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'http:' || url.protocol === 'https:';
+  } catch {
+    return false;
+  }
+};
+
+const isTextWithin =
+  (maximum: number) =>
+  (value: unknown): boolean =>
+    typeof value === 'string' && value.length <= maximum;
+
+/**
+ * 小部件 key 数组校验：排序与用户菜单只保存 key，出现未知 key 说明缓存结构
+ * 已损坏，这里整体拒绝让调用方回退默认值，避免渲染层出现无法映射的占位项。
+ */
+const isWidgetKeys = (keys: readonly string[], value: unknown): boolean =>
+  Array.isArray(value) &&
+  value.every(
+    (key: unknown) =>
+      typeof key === 'string' && keys.some((item) => item === key),
+  );
+
 const validators: Record<string, PreferenceValidator> = {
   'app.accessMode': isOneOf(['backend', 'frontend', 'mixed']),
   'app.authPageLayout': isOneOf(['panel-center', 'panel-left', 'panel-right']),
@@ -45,11 +74,26 @@ const validators: Record<string, PreferenceValidator> = {
   'content.paddingLeft': isNumberInRange(0, 40),
   'content.paddingRight': isNumberInRange(0, 40),
   'content.paddingTop': isNumberInRange(0, 40),
+  'copyright.companyName': isTextWithin(40),
+  'copyright.companySiteLink': isOptionalHttpUrl,
+  'copyright.date': isTextWithin(20),
+  'copyright.icp': isTextWithin(60),
+  'copyright.icpLink': isOptionalHttpUrl,
+  'footer.height': isNumberInRange(24, 80),
+  'widget.order': (value) =>
+    Array.isArray(value) &&
+    value.length <= WIDGET_KEYS.length &&
+    isWidgetKeys(WIDGET_KEYS, value),
+  'widget.userMenu': (value) => isWidgetKeys(WIDGET_USER_MENU_KEYS, value),
+  'header.height': isNumberInRange(40, 120),
   'header.menuAlign': isOneOf(Object.values(HeaderMenuAlignOptions)),
   'header.mode': isOneOf(Object.values(HeaderModeOptions)),
   'layout.layout': isOneOf(Object.values(LayoutOptions)),
   'navigation.styleType': isOneOf(Object.values(NavigationStyleOptions)),
+  'sidebar.collapseWidth': isNumberInRange(48, 120),
+  'sidebar.mixedWidth': isNumberInRange(48, 200),
   'sidebar.width': isNumberInRange(180, 320),
+  'tabbar.height': isNumberInRange(32, 80),
   'tabbar.maxCount': isNumberInRange(0, 30),
   'tabbar.styleType': isOneOf(['brisk', 'card', 'chrome', 'plain']),
   'theme.fontSize': isNumberInRange(15, 22),
@@ -70,6 +114,17 @@ function isCompatibleValue(
   if (validator) return validator(value);
   if (typeof value !== typeof fallback) return false;
   return typeof value !== 'number' || (Number.isFinite(value) && value >= 0);
+}
+
+/**
+ * 复制单个偏好值。
+ *
+ * 偏好值只有基础类型与字符串数组，用 JSON 往返即可；不能直接
+ * `structuredClone`，因为调用方可能传入 Vue 响应式 Proxy（数组字段会抛
+ * DataCloneError）。
+ */
+function clonePreferenceValue(value: unknown): unknown {
+  return JSON.parse(JSON.stringify(value)) as unknown;
 }
 
 /**
@@ -95,7 +150,7 @@ function normalizePreferenceSnapshot(
     for (const [key, fallback] of Object.entries(target)) {
       const value = source[key];
       if (isCompatibleValue(`${section}.${key}`, value, fallback)) {
-        target[key] = structuredClone(value);
+        target[key] = clonePreferenceValue(value);
       }
     }
   }

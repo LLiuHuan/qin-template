@@ -27,6 +27,7 @@ export default {
     extension: '扩展名',
     filterAppId: '应用标识',
     filterName: '文件名',
+    invalidUrl: '仅支持 http(s) 开头的绝对链接',
     kind: '文件分类',
     kindAll: '全部分类',
     kindAudio: '音频',

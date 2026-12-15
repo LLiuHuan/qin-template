@@ -11,7 +11,7 @@ import { spawn } from 'node:child_process';
  * 最小模板层的产物断言门禁（templates/minimal 是所有产物的基线层）。
  *
  * 为什么需要它：`templates/<lib>/manifest.json` 大多只往 `package.json` 注入一个 UI 库，
- * 真正决定产物形态的是 minimal 层的 30 条 `remove` 与 8 条 `replacements`。
+ * 真正决定产物形态的是 minimal 层的 39 条 `remove` 与 8 条 `replacements`。
  * 这些条目一旦因为仓库代码改名而失效，生成器不会报错——它会安静地不剪、不改，
  * 于是产物里留着本该删掉的页面、或者缺一条语言 key。这类问题在 `check-products`
  * 里看不出来（typecheck 照样过，因为多出来的页面本身是合法的）。
@@ -237,6 +237,34 @@ async function checkDanglingReferences(target) {
   }
 }
 
+/**
+ * 基座仓库里的 e2e 用例必须显式登记剪枝，否则会随产物一起发布。
+ *
+ * 产物 e2e 门禁会跑 `e2e/*.spec.ts` 全量；临时验证用的 spec（如 `tmp-*.spec.ts`）
+ * 或新增用例忘了登记时，产物会带着它进 CI 并必然失败。这里在生成前用基座
+ * 文件列表对照 manifest，把「漏登记」提前到本地门禁暴露。
+ */
+const PRODUCT_SAFE_SPECS = new Set(['app.smoke.spec.ts']);
+
+async function checkE2ePruning() {
+  const manifest = JSON.parse(
+    await readFile(join(REPO_ROOT, 'templates/minimal/manifest.json'), 'utf8'),
+  );
+  const removed = new Set(manifest.remove ?? []);
+  const specs = (await readdir(join(REPO_ROOT, 'e2e'))).filter((name) =>
+    name.endsWith('.spec.ts'),
+  );
+  for (const spec of specs) {
+    if (PRODUCT_SAFE_SPECS.has(spec)) continue;
+    if (!removed.has(`e2e/${spec}`)) {
+      fail(
+        `e2e/${spec} 未登记到 templates/minimal/manifest.json 的 remove：` +
+          '会随产物发布并被产物 e2e 门禁执行（临时探针请先删除）',
+      );
+    }
+  }
+}
+
 async function main() {
   const [existingTarget] = process.argv
     .slice(2)
@@ -266,6 +294,7 @@ async function main() {
   }
 
   try {
+    await checkE2ePruning();
     await checkRemoved(target);
     await checkReplacements(target);
     await checkDanglingReferences(target);

@@ -15,7 +15,7 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip';
 import { $t } from '@/locales';
-import { useSessionStore } from '@/store/modules/session';
+import { StaleSessionError, useSessionStore } from '@/store/modules/session';
 import { useSettingStore } from '@/store/modules/setting';
 import { resolveInternalRoute } from '@/utils/router/navigation';
 import { resolveAuthError } from '../shared/auth-error';
@@ -101,6 +101,10 @@ async function refreshCaptcha(): Promise<void> {
 onMounted(refreshCaptcha);
 
 async function handleSubmit(): Promise<void> {
+  // 登录请求进行中时直接忽略重复触发：按钮虽已禁用，但双击/连续回车仍可能在
+  // 同一帧内再次提交；session store 的 attempt 机制会让先发请求作废（StaleSessionError），
+  // 一次登录变两次请求，且后发请求会多消耗一个验证码挑战。
+  if (submitting.value) return;
   if (!form.account.trim() || !form.password) {
     errorMessage.value = $t('auth.required');
     return;
@@ -134,6 +138,9 @@ async function handleSubmit(): Promise<void> {
       position: 'top-right',
     });
   } catch (error) {
+    // 被更新的登录请求取代（并发提交、会话被替换）属于预期作废：静默返回即可，
+    // 既不能展示成登录失败，也不能刷新验证码多消耗一次一次性挑战。
+    if (error instanceof StaleSessionError) return;
     errorMessage.value = resolveAuthError(error);
     // 后端每次校验都会消费挑战，因此失败后必须立即换一张才能再次提交。
     // The backend consumes the challenge on every verification attempt, so a failed sign-in needs a fresh one.

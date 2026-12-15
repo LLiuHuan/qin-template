@@ -22,6 +22,7 @@ import { useAccess } from '@/composables/use-access';
 import { $t } from '@/locales';
 import { useSessionStore } from '@/store/modules/session';
 import { useSettingStore } from '@/store/modules/setting';
+import { formatDateTime } from '@/utils/common';
 
 defineOptions({ name: 'DashboardPage' });
 
@@ -60,15 +61,9 @@ function formatPercent(value?: number): string {
   return `${value.toFixed(1)}%`;
 }
 
-/** Unix 秒转本地日期时间；0 表示「从未发生」，不能渲染成 1970 年。 */
+/** Unix 秒转偏好时区日期时间；0 表示「从未发生」，不能渲染成 1970 年。 */
 function formatUnix(value?: number): string {
-  if (!value) return '—';
-  const date = new Date(value * 1000);
-  if (Number.isNaN(date.getTime())) return '—';
-  const pad = (input: number): string => String(input).padStart(2, '0');
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(
-    date.getDate(),
-  )} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  return formatDateTime(value ? value * 1000 : null, { fallback: '—' });
 }
 
 /** 窗口内新增用户的环比方向，0 视为持平。 */

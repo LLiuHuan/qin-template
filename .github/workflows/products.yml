@@ -46,7 +46,7 @@ jobs:
       - name: Check generated product (${{ matrix.ui }})
         run: node scripts/check-products.mjs --ui ${{ matrix.ui }} --e2e
 
-  # templates/minimal 是六种产物的基线层（30 条 remove + 8 条 replacements），
+  # templates/minimal 是六种产物的基线层（39 条 remove + 8 条 replacements），
   # 却不在上面的矩阵里——它没有 UI 库依赖，走的是静态断言而不是装依赖。
   minimal:
     name: minimal baseline

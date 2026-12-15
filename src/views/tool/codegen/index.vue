@@ -49,6 +49,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { $t } from '@/locales';
+import { formatDateTime } from '@/utils/common';
 
 defineOptions({ name: 'ToolCodegenPage' });
 
@@ -120,14 +121,10 @@ function createEmptyForm(): CodegenFormState {
   };
 }
 
+/** 后端返回 gtime 文本，按偏好时区展示；非法文本保留原值。 */
 function formatTimestamp(value?: string): string {
   if (!value) return '—';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  const pad = (input: number): string => String(input).padStart(2, '0');
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(
-    date.getDate(),
-  )} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  return formatDateTime(value, { fallback: value });
 }
 
 function typeLabel(value: number): string {

@@ -3,16 +3,49 @@ import { storeToRefs } from 'pinia';
 import { useRoute, useRouter } from 'vue-router';
 
 import type { RouteLocationNormalizedLoaded } from 'vue-router';
+import type { FrameworkMenu } from '@/components/core/layouts/menu';
 import type { FrameworkTab } from '@/store/modules/tabbar';
 import { $t, $te, i18n } from '@/locales';
 import { confirmPageLeave } from '@/composables/use-page-leave-guard';
+import { useAccessStore } from '@/store/modules/access';
+import { useSettingStore } from '@/store/modules/setting';
 import { useTabbarStore } from '@/store/modules/tabbar';
+import { routesToMenus } from '@/utils/router/menu';
 
 interface UseTabbarNavigationOptions {
   maxCount: () => number;
   persist: () => boolean;
   visitHistory: () => boolean;
   onActiveChange: () => void;
+}
+
+/** 偏好里的默认首页指向未注册路径时的保底页面。 */
+const FALLBACK_HOME_PATH = '/dashboard/overview';
+
+/**
+ * 从候选路径里挑第一个可真实访问的目标。
+ *
+ * 抽成纯函数便于单测：路由是否可访问由调用方以 `isNavigable` 注入，这里只负责
+ * 按顺序取第一个命中的候选。
+ */
+export function pickFirstNavigablePath(
+  candidates: readonly string[],
+  isNavigable: (path: string) => boolean,
+): string | undefined {
+  return candidates.find((path) => path.length > 0 && isNavigable(path));
+}
+
+/** 递归收集菜单里的叶子路径，作为默认首页失效时按菜单顺序回退的候选。 */
+export function collectMenuLeafPaths(
+  menus: readonly FrameworkMenu[],
+): string[] {
+  return menus.flatMap((menu) =>
+    menu.children?.length
+      ? collectMenuLeafPaths(menu.children)
+      : menu.path
+        ? [menu.path]
+        : [],
+  );
 }
 
 /**
@@ -25,6 +58,8 @@ export function useTabbarNavigation(options: UseTabbarNavigationOptions) {
   const route = useRoute();
   const router = useRouter();
   const tabbarStore = useTabbarStore();
+  const accessStore = useAccessStore();
+  const { preferences } = useSettingStore();
   const { tabs } = storeToRefs(tabbarStore);
 
   const activeKey = computed(() => route.fullPath);
@@ -191,6 +226,56 @@ export function useTabbarNavigation(options: UseTabbarNavigationOptions) {
     if (tab.key !== activeKey.value) await router.push(tab.key);
   }
 
+  /** catch-all 404 路由同样会出现在 matched 里，用通配参数识别。 */
+  function isNavigablePath(path: string) {
+    const resolved = router.resolve(path);
+    return (
+      resolved.matched.length > 0 &&
+      !resolved.matched.some((record) => record.path.includes(':pathMatch'))
+    );
+  }
+
+  /**
+   * 解析可用的默认首页：偏好配置 → `/dashboard/overview` → 应用菜单第一个叶子页。
+   * 全部不可用时返回 undefined，由调用方保持当前页。
+   */
+  function resolveDefaultHomePath() {
+    const menuLeafPaths = collectMenuLeafPaths(
+      routesToMenus(accessStore.accessRoutes),
+    );
+    return pickFirstNavigablePath(
+      [preferences.app.defaultHomePath, FALLBACK_HOME_PATH, ...menuLeafPaths],
+      isNavigablePath,
+    );
+  }
+
+  /**
+   * 回到偏好里配置的默认首页。
+   *
+   * 页签全部关闭后 tabs 可能为空，此时若停留在已关闭的页面，会出现
+   * 「页签栏为空、内容仍是旧页且无高亮」的割裂状态，因此统一跳回首页；
+   * 首页路由由路由 watcher 负责重新登记页签（hideTab 页面除外）。
+   */
+  async function goDefaultHome() {
+    const current = router.currentRoute.value;
+    const preferred = preferences.app.defaultHomePath;
+    if (preferred === current.fullPath) {
+      // replace 相同地址属于重复导航，不会触发路由 watcher，页签会保持空态、
+      // 内容停留在已关闭页面；这里直接把当前页重新登记为页签。
+      if (current.matched.length && !current.meta.isHideTab) {
+        addRouteTab(current);
+        tabbarStore.recordVisit(current.fullPath, options.visitHistory());
+        options.onActiveChange();
+      }
+      return;
+    }
+    const target = resolveDefaultHomePath();
+    // 首页与菜单候选都不可用（或只解析出当前页）时保持当前页，避免落到
+    // catch-all 404 或再次触发重复导航。
+    if (!target || target === current.fullPath) return;
+    await router.replace(target);
+  }
+
   async function closeTab(tab: FrameworkTab) {
     if (tab.fixed) return;
     if (!(await confirmPageLeave([tab.key]))) return;
@@ -206,7 +291,10 @@ export function useTabbarNavigation(options: UseTabbarNavigationOptions) {
       tabs.value.find((item) => item.key === historyFallback) ??
       tabs.value[Math.min(closingIndex, tabs.value.length - 1)] ??
       tabs.value.at(-1);
+    // 历史回退与相邻页签都为空，说明关闭后再无页签：不能直接 return，
+    // 否则内容区仍渲染已被关闭的页面，必须显式回首页补位。
     if (nextTab) await router.push(nextTab.key);
+    else await goDefaultHome();
   }
 
   function getTabIndex(tab: FrameworkTab | undefined) {
@@ -274,8 +362,11 @@ export function useTabbarNavigation(options: UseTabbarNavigationOptions) {
   async function ensureActiveTab() {
     if (tabs.value.some((tab) => tab.key === activeKey.value)) return;
     const fallback = tabs.value.at(-1);
+    // 有剩余页签时沿用「回退到最后一个」的既有策略；空 tabs 则显式回首页。
+    // 这里不能走 addRouteTab(route)：它会把刚被关闭的当前页重新加回页签，
+    // 导致「关闭全部/关闭左右」之后页签又冒出来。
     if (fallback) await router.push(fallback.key);
-    else addRouteTab(route);
+    else await goDefaultHome();
   }
 
   async function closeCurrent() {
@@ -298,7 +389,11 @@ export function useTabbarNavigation(options: UseTabbarNavigationOptions) {
     const keys = tabs.value.filter((tab) => !tab.fixed).map((tab) => tab.key);
     if (!(await confirmPageLeave(keys))) return;
     tabbarStore.closeAll();
-    await ensureActiveTab();
+    // 没有 fixed 页签时页签栏会被彻底清空，此时必须直接回首页；
+    // 若交给 ensureActiveTab 的统一流程，虽然终点相同，但这里显式表达
+    // 「关闭全部后页签为空」的语义，避免后续改动又把当前页 addRouteTab 加回来。
+    if (!tabs.value.length) await goDefaultHome();
+    else await ensureActiveTab();
   }
 
   return {

@@ -44,7 +44,7 @@ import {
 } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { $t } from '@/locales';
-
+import { formatDateTime } from '@/utils/common';
 defineOptions({ name: 'SystemUserPage' });
 
 interface UserFormState {
@@ -180,14 +180,10 @@ function toggleSelection(list: number[], id: number, checked: boolean): void {
   else if (!checked && index >= 0) list.splice(index, 1);
 }
 
-/** 后端返回 Unix 秒，这里按本地时区输出稳定的 `YYYY-MM-DD HH:mm`。 */
+/** 后端返回 Unix 秒，按偏好时区输出稳定的 `YYYY-MM-DD HH:mm`。 */
 function formatTimestamp(seconds: number): string {
   if (!seconds) return '—';
-  const date = new Date(seconds * 1000);
-  const pad = (value: number): string => String(value).padStart(2, '0');
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(
-    date.getDate(),
-  )} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  return formatDateTime(seconds * 1000, { fallback: '—' });
 }
 
 async function loadList(): Promise<void> {

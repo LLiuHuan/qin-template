@@ -18,6 +18,11 @@ defineOptions({
 const props = withDefaults(
   defineProps<SelectContentProps & { class?: HTMLAttributes['class'] }>(),
   {
+    // 弹层内部由布局自己的滚动容器负责滚动，锁 body 会让整棵树重排一次，
+    // 打开下拉有明显的掉帧感；这里的下拉不依赖 body 滚动锁定。
+    bodyLock: false,
+    // 不通过 body pointer-events 拦截外部点击，避免打开时整页重排/重绘。
+    disableOutsidePointerEvents: false,
     position: 'popper',
   },
 );
@@ -35,7 +40,10 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
       v-bind="{ ...$attrs, ...forwarded }"
       :class="
         cn(
-          'bg-popover text-popover-foreground data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 relative z-50 max-h-(--reka-select-content-available-height) min-w-[8rem] overflow-x-hidden overflow-y-auto rounded-md border shadow-md',
+          // 下拉面板不做进入/退出动画：渐显会让「白底面板」在半透明期间透出页面底色，
+          // 看起来就是“打开时闪一下底色”；直接上屏最稳。
+          'bg-popover text-popover-foreground relative z-50 max-h-(--reka-select-content-available-height) min-w-[8rem] overflow-x-hidden overflow-y-auto rounded-md border shadow-md',
+
           position === 'popper' &&
             'data-[side=bottom]:translate-y-1 data-[side=left]:-translate-x-1 data-[side=right]:translate-x-1 data-[side=top]:-translate-y-1',
           props.class,

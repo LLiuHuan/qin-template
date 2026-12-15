@@ -48,7 +48,7 @@ function handleUpdate(value: unknown) {
         :key="option.value"
         :disabled="disabled"
         :value="String(option.value)"
-        class="text-muted-foreground hover:bg-accent-hover hover:text-foreground data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=on]:border-primary h-7 min-w-11 rounded-sm px-2.5 text-xs shadow-none transition-[color,background-color,border-color,transform] duration-200 ease-out enabled:hover:-translate-y-px enabled:active:translate-y-0"
+        class="text-muted-foreground hover:bg-accent-hover hover:text-foreground data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=on]:border-primary h-7 min-w-11 rounded-sm px-2.5 text-xs shadow-none transition-colors duration-200 ease-out"
       >
         {{ option.label }}
       </ToggleGroupItem>

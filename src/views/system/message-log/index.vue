@@ -49,6 +49,7 @@ import {
 } from '@/components/ui/select';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { $t } from '@/locales';
+import { formatDateTime } from '@/utils/common';
 
 defineOptions({ name: 'SystemMessageLogPage' });
 
@@ -146,15 +147,10 @@ function statusTone(status: number): 'success' | 'warning' {
   return status === DeliveryStatus.Verified ? 'success' : 'warning';
 }
 
-/** 后端返回 gtime，页面统一显示本地可读时间。 */
+/** 后端返回 gtime，页面统一按偏好时区显示可读时间。 */
 function formatTimestamp(value?: string): string {
   if (!value) return '—';
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return value;
-  const pad = (input: number): string => String(input).padStart(2, '0');
-  return `${parsed.getFullYear()}-${pad(parsed.getMonth() + 1)}-${pad(
-    parsed.getDate(),
-  )} ${pad(parsed.getHours())}:${pad(parsed.getMinutes())}`;
+  return formatDateTime(value, { fallback: value });
 }
 
 async function openDetail(row: DeliveryLogRecord): Promise<void> {

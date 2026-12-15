@@ -42,6 +42,9 @@ interface LayoutNavigationMode {
   resolvedIsMobile: Readonly<Ref<boolean>>;
 }
 
+/** 双列悬浮菜单的淡出时长，与 qin-sidebar 上的 `duration-200` 保持一致。 */
+const DUAL_EXTRA_FADE_MS = 200;
+
 /**
  * 统一管理六种布局共享的菜单派生状态和侧栏瞬时交互。
  *
@@ -64,9 +67,16 @@ export function useLayoutNavigation(
   const activeRailMenuPath = ref('');
   const sidebarHoverExpanded = ref(false);
   const dualExtraOpen = ref(props.sidebarExtraFixed);
+  // 一级菜单 → 上次访问的子菜单。自动激活子菜单时优先用它回到上次的位置，
+  // 没有记忆时才落到第一个子项（首次点开某个一级菜单）。
   const lastActiveMenuByTop = new Map<string, string>();
+  // 收起动画期间冻结第二列的分组内容，避免淡出中文字跳变（见 releaseDualExtraContext）。
+  const dualExtraFrozen = ref(false);
+  const frozenSidebarMenus = ref<FrameworkMenu[]>([]);
+  const frozenExtraSidebarTitle = ref<string | undefined>(undefined);
   let sidebarHoverTimer: ReturnType<typeof setTimeout> | undefined;
   let dualExtraCloseTimer: ReturnType<typeof setTimeout> | undefined;
+  let dualExtraRestoreTimer: ReturnType<typeof setTimeout> | undefined;
 
   const resolvedMenus = computed(() => normalizeMenus(props.menus));
   const activeMenuPath = computed(
@@ -127,6 +137,14 @@ export function useLayoutNavigation(
       ? (currentTopMenu.value?.children ?? [])
       : [];
   });
+  const displayedSidebarMenus = computed(() =>
+    dualExtraFrozen.value ? frozenSidebarMenus.value : sidebarMenus.value,
+  );
+  const displayedExtraSidebarTitle = computed(() =>
+    dualExtraFrozen.value
+      ? frozenExtraSidebarTitle.value
+      : extraSidebarTitle.value,
+  );
   const shouldRenderSidebar = computed(
     () =>
       mode.hasSidebar.value &&
@@ -171,6 +189,26 @@ export function useLayoutNavigation(
   function clearDualExtraCloseTimer() {
     if (dualExtraCloseTimer) clearTimeout(dualExtraCloseTimer);
     dualExtraCloseTimer = undefined;
+  }
+
+  function clearDualExtraRestoreTimer() {
+    if (dualExtraRestoreTimer) clearTimeout(dualExtraRestoreTimer);
+    dualExtraRestoreTimer = undefined;
+  }
+
+  /** 冻结第二列当前展示的分组，让收起动画不换内容。 */
+  function freezeDualExtraContext() {
+    frozenSidebarMenus.value = sidebarMenus.value;
+    frozenExtraSidebarTitle.value = extraSidebarTitle.value;
+    dualExtraFrozen.value = true;
+  }
+
+  function releaseDualExtraContext() {
+    clearDualExtraRestoreTimer();
+    if (!dualExtraFrozen.value) return;
+    dualExtraFrozen.value = false;
+    frozenSidebarMenus.value = [];
+    frozenExtraSidebarTitle.value = undefined;
   }
 
   /**
@@ -231,6 +269,13 @@ export function useLayoutNavigation(
     const menu = findTopMenuByPath(resolvedMenus.value, path);
     if (!menu) return;
 
+    // 点击一级菜单下拉面板里的子项：path 指向的不是这个一级菜单自身，
+    // 直接按最具体节点导航，不能再当成"点击目录"吞掉。
+    if (menu.path !== path) {
+      await handleMenuSelect(path, false);
+      return;
+    }
+
     if (/^https?:\/\//u.test(menu.path) && menu.openInNewWindow !== false) {
       await handleMenuSelect(menu.path, false);
       return;
@@ -250,6 +295,7 @@ export function useLayoutNavigation(
       return;
     }
 
+    // 有记忆就回到上次访问的子菜单，没有记忆（首次点开这一组）才用默认的第一个子项。
     if (props.sidebarAutoActivateChild) {
       const rememberedPath = lastActiveMenuByTop.get(menu.path);
       const rememberedMenu = rememberedPath
@@ -260,6 +306,8 @@ export function useLayoutNavigation(
   }
 
   function handleRailSelect(menu: FrameworkMenu) {
+    // 选中第一列菜单会自行确定上下文，立刻放行冻结的分组内容。
+    releaseDualExtraContext();
     if (mode.isHeaderMixedNav.value) {
       activeRailMenuPath.value = menu.path;
     } else {
@@ -343,8 +391,15 @@ export function useLayoutNavigation(
     if (sidebarExtraFixed.value) return;
     clearDualExtraCloseTimer();
     dualExtraCloseTimer = setTimeout(() => {
+      // 只收起第二列，不回位第一列的选中态：鼠标移出后仍停留在用户
+      // 当前选择的分组上，不要自动跳回"已打开页面"所属的分组。
+      freezeDualExtraContext();
       dualExtraOpen.value = false;
-      restoreActiveMenuContext();
+      clearDualExtraRestoreTimer();
+      dualExtraRestoreTimer = setTimeout(() => {
+        dualExtraRestoreTimer = undefined;
+        releaseDualExtraContext();
+      }, DUAL_EXTRA_FADE_MS);
       dualExtraCloseTimer = undefined;
     }, 140);
   }
@@ -355,6 +410,7 @@ export function useLayoutNavigation(
     dualExtraOpen.value = sidebarExtraFixed.value;
     clearSidebarHoverTimer();
     clearDualExtraCloseTimer();
+    releaseDualExtraContext();
   }
 
   watch(
@@ -373,6 +429,11 @@ export function useLayoutNavigation(
     },
     { immediate: true },
   );
+
+  // 悬浮菜单重新打开时立刻解冻，展示新悬浮的分组内容。
+  watch(dualExtraOpen, (open) => {
+    if (open) releaseDualExtraContext();
+  });
 
   watch(
     mode.resolvedIsMobile,
@@ -404,6 +465,7 @@ export function useLayoutNavigation(
   onBeforeUnmount(() => {
     clearSidebarHoverTimer();
     clearDualExtraCloseTimer();
+    releaseDualExtraContext();
   });
 
   return {
@@ -411,6 +473,8 @@ export function useLayoutNavigation(
     activeTopMenuPath,
     currentTopMenu,
     desktopSidebarWidth,
+    displayedExtraSidebarTitle,
+    displayedSidebarMenus,
     dualExtraFloating,
     dualExtraVisible,
     extraSidebarTitle,

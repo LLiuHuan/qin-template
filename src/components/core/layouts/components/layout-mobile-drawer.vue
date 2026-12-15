@@ -9,6 +9,7 @@ import {
   SheetDescription,
   SheetTitle,
 } from '@/components/ui/sheet';
+import { useLayoutScrollLock } from '@/composables/use-scroll-lock';
 import LayoutMenu from './layout-menu.vue';
 
 interface Props {
@@ -45,6 +46,9 @@ const emit = defineEmits<{
   close: [];
   select: [path: string];
 }>();
+
+// 抽屉打开期间锁住布局滚动容器，避免滑动抽屉时背景内容跟着滚动
+useLayoutScrollLock(() => props.open);
 
 function handleOpenChange(value: boolean) {
   if (!value) emit('close');

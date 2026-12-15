@@ -1,5 +1,3 @@
-import type { Router } from 'vue-router';
-
 import { reportApplicationError } from '@/utils/error-reporter';
 import { generateStorageKey } from '@/utils/storage';
 
@@ -80,23 +78,18 @@ export function recoverFromStaleChunk(now = Date.now()): boolean {
 }
 
 /**
- * 注册构建产物缺失的自愈入口。
+ * 注册 Vite 预加载分块失败的自愈入口。
  *
- * - `vite:preloadError`：Vite 预加载依赖分块失败时抛出；
- * - `router.onError`：懒加载路由组件失败时由 vue-router 抛出。
+ * 懒加载路由组件的失败由 `router.onError`（`guards/after-each.ts`）统一处理：
+ * 那里已经用 `isDynamicImportError` + `recoverFromStaleChunk` 收敛了同一套判定与冷却，
+ * 这里再注册一次会导致同一个错误被上报两次、并触发两次重载尝试。
  */
-export function installChunkLoadRecovery(router: Router): void {
+export function installChunkLoadRecovery(): void {
   globalThis.addEventListener?.('vite:preloadError', (event) => {
     const payload = (event as Event & { payload?: unknown }).payload;
     reportApplicationError(payload ?? new Error('vite:preloadError'), {
       source: 'chunk',
     });
     if (recoverFromStaleChunk()) event.preventDefault();
-  });
-
-  router.onError((error) => {
-    if (!isDynamicImportError(error)) return;
-    reportApplicationError(error, { source: 'chunk' });
-    recoverFromStaleChunk();
   });
 }

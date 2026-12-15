@@ -42,7 +42,7 @@ function go(next: number): void {
     </span>
 
     <div class="flex items-center gap-2">
-      <span class="text-muted-foreground text-xs">
+      <span aria-live="polite" class="text-muted-foreground text-xs">
         {{ page }} / {{ pageCount }}
       </span>
       <Button

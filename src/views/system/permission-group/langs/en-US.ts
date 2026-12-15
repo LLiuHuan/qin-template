@@ -23,6 +23,7 @@ export default {
     description: 'Description',
     direct: 'Direct',
     edit: 'Edit permission group',
+    expireAtPlaceholder: '0 = never expires',
     effective: 'Effective',
     empty: 'No permission groups yet',
     groupName: 'Group name',

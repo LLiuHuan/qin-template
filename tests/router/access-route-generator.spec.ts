@@ -19,6 +19,10 @@ vi.mock('@/api/core/menu', () => ({
   default: { getMenusApi: vi.fn() },
 }));
 
+const reportApplicationError = vi.hoisted(() => vi.fn());
+
+vi.mock('@/utils/error-reporter', () => ({ reportApplicationError }));
+
 function route(value: Partial<RouteRecordRaw> & Pick<RouteRecordRaw, 'path'>) {
   return value as RouteRecordRaw;
 }
@@ -163,15 +167,6 @@ describe('convertBackendRoutes', () => {
       path: '/parent/../path-traversal',
     },
     {
-      component: 'dashboard',
-      meta: {
-        href: 'https://example.com',
-        iframeSrc: 'https://example.com/report',
-      },
-      name: 'ConflictingTarget',
-      path: '/conflicting-target',
-    },
-    {
       name: 'MissingTarget',
       path: '/missing-target',
     },
@@ -188,6 +183,95 @@ describe('convertBackendRoutes', () => {
         true,
       )[0]?.component,
     ).toBeUndefined();
+  });
+
+  it('单条非法外链只跳过该条菜单，不阻断其他菜单', () => {
+    const routes = convertBackendRoutes([
+      {
+        meta: { href: 'javascript:alert(1)' },
+        name: 'BrokenExternalLink',
+        path: '/broken-external-link',
+      },
+      {
+        component: 'dashboard',
+        name: 'HealthyDashboard',
+        path: '/healthy-dashboard',
+      },
+    ]);
+
+    expect(routes).toHaveLength(1);
+    expect(routes[0]?.name).toBe('HealthyDashboard');
+  });
+
+  it('非法外链与合法页面并存时只丢弃外链字段', () => {
+    const routes = convertBackendRoutes([
+      {
+        component: 'dashboard',
+        meta: { href: 'data:text/html,unsafe' },
+        name: 'IgnoreInvalidHref',
+        path: '/ignore-invalid-href',
+      },
+    ]);
+
+    expect(routes).toHaveLength(1);
+    expect(routes[0]?.meta?.href).toBeUndefined();
+    expect(routes[0]?.component).toBeTypeOf('function');
+  });
+
+  it('单条非法 iframe 地址同样降级跳过', () => {
+    const routes = convertBackendRoutes([
+      {
+        component: 'IFrameView',
+        meta: { iframeSrc: 'javascript:alert(1)' },
+        name: 'BrokenIframe',
+        path: '/broken-iframe',
+      },
+      {
+        component: 'dashboard',
+        name: 'HealthyIframeNeighbor',
+        path: '/healthy-iframe-neighbor',
+      },
+    ]);
+
+    expect(routes).toHaveLength(1);
+    expect(routes[0]?.name).toBe('HealthyIframeNeighbor');
+  });
+
+  it('同时配置 href 与 iframeSrc 时降级为外链并只上报一次', () => {
+    reportApplicationError.mockClear();
+
+    const routes = convertBackendRoutes([
+      {
+        component: 'dashboard',
+        meta: {
+          href: 'https://example.com',
+          iframeSrc: 'https://example.com/report',
+        },
+        name: 'ConflictingTarget',
+        path: '/conflicting-target',
+      },
+      {
+        component: 'dashboard',
+        name: 'HealthyConflictNeighbor',
+        path: '/healthy-conflict-neighbor',
+      },
+    ]);
+
+    expect(routes).toHaveLength(2);
+    expect(routes[0]?.meta?.href).toBe('https://example.com');
+    expect(routes[0]?.meta?.iframeSrc).toBeUndefined();
+    expect(routes[0]?.component).toBeTypeOf('function');
+    expect(reportApplicationError).toHaveBeenCalledTimes(1);
+    expect(reportApplicationError.mock.calls[0]).toEqual([
+      expect.any(Error),
+      {
+        context: {
+          href: 'https://example.com',
+          iframeSrc: 'https://example.com/report',
+        },
+        source: 'access',
+      },
+    ]);
   });
 });
 

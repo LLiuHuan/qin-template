@@ -46,8 +46,8 @@ const innerStyle = computed((): CSSProperties => {
 
 <template>
   <!-- 内容区域：只处理 padding 和 compact 宽度，滚动由外层功能区控制。 -->
-  <main class="qin-layout-content bg-background-deep flex-1">
-    <div :style="innerStyle" class="mx-auto min-h-full w-full">
+  <main class="qin-layout-content bg-background-deep flex flex-1 flex-col">
+    <div :style="innerStyle" class="mx-auto flex w-full flex-1 flex-col">
       <slot></slot>
     </div>
   </main>

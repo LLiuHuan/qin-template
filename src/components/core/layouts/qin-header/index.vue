@@ -92,7 +92,8 @@ const logoStyle = computed((): CSSProperties => {
           logoMinWidth
             ? [
                 'qin-layout-header-logo border-sidebar-border bg-sidebar text-sidebar-foreground -ml-3 h-full overflow-hidden border-r',
-                sidebarCollapsed ? 'justify-center' : '',
+                // 与下方侧栏 Logo 区保持同一内边距，避免品牌区贴住窗口左边缘。
+                sidebarCollapsed ? 'justify-center' : 'px-3',
                 logoTheme,
               ]
             : '',

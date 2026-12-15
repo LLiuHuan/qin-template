@@ -146,7 +146,13 @@
 
   --muted: #f2f4f5;
 
-  --muted-foreground: #7987a1;
+  /**
+   * 亮色次要文字：#5f6f85 对白底 5.12:1、对 bg-muted（#f2f4f5）4.64:1（WCAG AA 正文 4.5:1）。
+   * 取 #64748b 时对 bg-muted 只有 4.31:1 —— badge/状态标签这类"次要文字 + 灰色底"会不达标，
+   * 所以按两者中更严的组合取值。旧值 #7987a1 只有 3.62:1。
+   * 暗色主题的同名 token（#8f8fa3 对 #161618 = 5.70:1）本来达标，不动。
+   */
+  --muted-foreground: #5f6f85;
 
   --accent: #f2f4f5;
 
@@ -265,18 +271,37 @@ html.dark {
     @apply border-border;
   }
 
-  /*
-   * 焦点可见样式统一在这里定义，避免各组件各自用 UA 的 `outline: auto`
-   * 叠加出粗边框与浅色外圈（浏览器默认焦点环用系统强调色，与品牌色不一致）。
-   */
-  :focus-visible {
-    outline: 2px solid color-mix(in oklab, var(--ring) 60%, transparent);
-    outline-offset: 2px;
-  }
-
   body {
     @apply bg-background text-foreground;
   }
+}
+
+/*
+ * 焦点外框：按产品要求全局移除。
+ *
+ * 历史：这里曾给所有 `:focus-visible` 加 2px outline 保证键盘可见性；控件本身
+ * 已有边框/底色反馈，叠一层后视觉上是「双层焦点框」。产品明确要求「任何控件都
+ * 不要焦点外框」，因此：不再输出自定义 outline，同时用无层规则覆盖浏览器默认
+ * 焦点环（UA 的 `outline: auto` 在鼠标点击后也可能出现，尤其是按钮）。
+ * 按钮/输入框/Dialog 关闭按钮等原本自带的 `focus:ring-*` 类也已一并移除。
+ * 如需恢复无障碍焦点指示，应先在设计侧确认方案再改这里。
+ */
+:focus-visible {
+  outline: none;
+}
+/*
+ * 暗色下“品牌色文字”的对比度补偿。
+ *
+ * 运行时主题色以行内样式写在 :root 上（src/store/modules/setting.ts 的
+ * applyStaticAppearance），一个值同时覆盖亮/暗两套取值，所以 html.dark 里的
+ * `--primary: #409eff` 实际被行内值覆盖，暗色下仍是品牌色 #006be6。
+ * #006be6 对 #161618 只有 3.65:1，低于 AA 正文 4.5:1：侧栏激活菜单、页签激活项、
+ * 顶栏悬浮态都用 `text-primary`，暗色下偏暗难读。
+ * 这里只提亮“品牌色作为前景文字”这一种用途，填充/描边（按钮底色、激活下划线）
+ * 保持原色，不改变品牌观感。
+ */
+html.dark .text-primary {
+  color: color-mix(in oklab, var(--primary) 85%, white);
 }
 
 /*
@@ -419,6 +444,18 @@ html.dark .qin-theme-grid-background,
   --sidebar-ring: var(--primary);
 }
 
+/*
+ * 布局滚动容器：固定预留滚动条槽位。
+ * 页面内容增高/变矮时滚动条会随之出现或消失，未预留槽位时内容宽度会被挤动
+ * 约一个滚动条宽度，表现为整页横向跳动；稳定槽位让有无滚动条时内容宽度一致。
+ * 同时也让 use-scroll-lock 的滚动条补偿恒为 0（见 src/composables/use-scroll-lock.ts）：
+ * 覆盖层锁定滚动（overflow: hidden）时不再需要额外补 padding-right。
+ * 只应加在当前真正可能滚动的容器上，避免不可滚动的容器也白占一列宽度。
+ */
+.qin-layout-scroller {
+  scrollbar-gutter: stable;
+}
+
 /* 尊重系统的减少动态效果设置，保留状态变化但不强制播放位移动画。 */
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -475,10 +512,14 @@ html.simple-mode [data-layout='top-left'] .qin-layout-sidebar-body {
   border-top: 1px solid var(--sidebar-border);
 }
 
-/* 混合布局的侧栏紧接 Header，简洁模式下不重复绘制顶部边线。 */
-html.simple-mode [data-layout='mix-top-left'] .qin-layout-sidebar,
+/* 混合双列的窄栏与第二列紧接 Header，简洁模式下不重复绘制顶部边线。 */
 html.simple-mode [data-layout='mix-top-left-dual'] .qin-layout-sidebar {
   border-top-width: 0;
+}
+
+/* 混合菜单的侧栏与 Header 之间保留一条分隔线，避免菜单直接贴住通栏顶栏。 */
+html.simple-mode [data-layout='mix-top-left'] .qin-layout-sidebar-body {
+  border-top: 1px solid var(--sidebar-border);
 }
 
 html.simple-mode [data-layout='top-left'] .qin-layout-sidebar-content {
@@ -641,16 +682,21 @@ html.theme-color-previewing *::after {
   pointer-events: none;
 }
 
+/* 过渡期间只裁剪动画溢出的方向，必须用 clip 而不是 hidden：
+   单轴 hidden 会把另一轴从 visible 提升为 auto，容器因此变成滚动容器；
+   离场页（绝对定位、inset-0）内容高于新页面时，动画过程中会闪出滚动条，
+   动画结束容器恢复 visible 后滚动条消失，内容宽度被挤动出现位移。
+   clip 只裁剪、不建立滚动容器，任何平台都不会出现滚动条。 */
 .page-route-container:has(> .fade-slide-enter-active),
 .page-route-container:has(> .fade-slide-leave-active) {
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 .page-route-container:has(> .fade-up-enter-active),
 .page-route-container:has(> .fade-up-leave-active),
 .page-route-container:has(> .fade-down-enter-active),
 .page-route-container:has(> .fade-down-leave-active) {
-  overflow-y: hidden;
+  overflow-y: clip;
 }
 
 .fade-enter-active,

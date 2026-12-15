@@ -4,6 +4,7 @@ import { defineStore } from 'pinia';
 
 import type { DeepPartial, PreferenceType } from '@/utils/preference';
 import preferenceDefaults from '@/preferences.json';
+import { pickContrastForeground, resolveAccessibleColor } from '@/utils/common';
 import { generateStorageKey, storagePrefix } from '@/utils/storage';
 import {
   createPreferenceDefaultsSignature,
@@ -298,6 +299,19 @@ export const useSettingStore = defineStore(
       });
     }
 
+    /**
+     * 计算对当前主题背景达到 3:1 的聚焦环颜色。
+     *
+     * 聚焦环是「非文本对比度」：直接复用品牌色时，浅色品牌色对白底不足 3:1，
+     * 键盘焦点几乎不可见。浅色背景向黑混合、暗色背景向白混合，品牌色本身不变。
+     */
+    function resolveRingColor(): string {
+      return resolveAccessibleColor(
+        preferences.theme.primaryColor,
+        isDark.value ? '#161618' : '#ffffff',
+      );
+    }
+
     /** 明暗模式同步写入 DOM，让 View Transition 不必等待异步 watch。 */
     function applyThemeMode(): void {
       const dark = isDark.value;
@@ -306,6 +320,8 @@ export const useSettingStore = defineStore(
       suspendAppearanceTransitions(root);
       root.classList.toggle('dark', dark);
       root.style.colorScheme = dark ? 'dark' : 'light';
+      // 环色按背景亮度派生，明暗切换后必须重算，否则回到另一主题时焦点环对比度不足。
+      root.style.setProperty('--ring', resolveRingColor());
     }
 
     /** 只在对应偏好变化时更新静态外观变量，避免明暗切换重复触发全局样式写入。 */
@@ -321,12 +337,17 @@ export const useSettingStore = defineStore(
         'color-weak',
         preferences.accessibility.colorWeakMode,
       );
-      root.style.setProperty('--primary', preferences.theme.primaryColor);
-      root.style.setProperty(
-        '--sidebar-primary',
-        preferences.theme.primaryColor,
-      );
-      root.style.setProperty('--ring', preferences.theme.primaryColor);
+      const primaryColor = preferences.theme.primaryColor;
+      /*
+       * 主色可任意自定义，浅色主色（如 #f59e0b）上的白字对比度不足 2:1。
+       * 按 WCAG 相对亮度在白色和深灰之间挑对比度更高的前景色，非法色回退白字。
+       */
+      const primaryForeground = pickContrastForeground(primaryColor);
+      root.style.setProperty('--primary', primaryColor);
+      root.style.setProperty('--primary-foreground', primaryForeground);
+      root.style.setProperty('--sidebar-primary', primaryColor);
+      root.style.setProperty('--sidebar-primary-foreground', primaryForeground);
+      root.style.setProperty('--ring', resolveRingColor());
       root.style.setProperty('--radius', `${preferences.theme.radius}rem`);
       // 字号有两处消费方：根字号驱动外壳的 rem，`--font-size-base` 供 src/theme 读取。
       // 库侧不再直接采用该值，而是按"库默认值 + 相对框架默认值(16)的增减量"换算，

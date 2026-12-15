@@ -106,6 +106,9 @@ export default defineConfig({
     {
       excludeFiles: [
         'src/App.vue',
+        // 每 UI 库适配层（templates/<ui>/files/src/components/crud）与 src/components/ui
+        // 同类：它存在的目的就是直接用目标库实现同一套语义组件。
+        'src/components/crud/**',
         'src/components/ui/**',
         'src/components/core/**',
         'src/layouts/**',

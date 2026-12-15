@@ -1,6 +1,6 @@
 # qin-admin-template 架构
 
-> 状态：**M0–M5 已落地**（契约层试点并撤回、Vben 三层切分、生成器 + 六种产物跑通：shadcn / naive / element / antd / antdv-next / tdesign）。当前形态：内部设计系统固定 shadcn、平台外壳固定、业务页面直连目标库；`npm run create` 可生成六种最小示例项目。下一步是把生成器发布为 `create-qin-admin` 包并接 CI 矩阵。
+> 状态：**M0–M5 已落地**（契约层试点并撤回、Vben 三层切分、生成器 + 六种产物跑通：shadcn / naive / element / antd / antdv-next / tdesign）。当前形态：内部设计系统固定 shadcn、平台外壳固定、业务页面直连目标库；`npm run create` 可生成六种最小示例项目，六种产物的生成 + 门禁矩阵已在 CI 跑（`.github/workflows/products.yml`）。生成器已发布为 `create-qin-admin`（版本记录见 `RELEASING.md`）。
 >
 > 演进过程与逐轮实测数据归档在 [`docs/architecture-evolution-2026-11-20.md`](docs/architecture-evolution-2026-11-20.md)。
 
@@ -66,6 +66,35 @@ components/ui  ──► reka-ui / vue-sonner（原语与通知实现）
 router / store / api / utils ──► ✗ 不允许依赖任何 UI 库
 ```
 
+### 列表页 CRUD 封装（2026-12-08）
+
+25 个系统页的「检索区 + 表格 + 分页」骨架高度重复，抽成三层（不引入 schema 引擎，页面仍是手写模板）：
+
+| 层 | 位置 | 职责 |
+| --- | --- | --- |
+| 逻辑层 | `src/composables/use-list-page.ts` | 查询条件、分页、loading、错误、刷新、并发保护；与 UI 无关，任何库的产物都能直接复用 |
+| 语义层 | `src/components/core/data-view/`（`QueryPanel` / `TableToolbar`） | 容器结构与默认按钮，筛选控件由页面插槽提供 |
+| 适配层 | `templates/<ui>/files/src/components/crud/` | 同 props / slots / emits 契约的目标库实现（当前试点 element-plus），外观交给库自身默认样式 |
+
+`src/views/system/blacklist/index.vue` 是迁移样例；后续页面按需迁移，详见 `src/components/core/data-view/README.md`。
+
+### 滚动与弹层
+
+- 滚动容器统一挂 `.qin-layout-scroller`（`scrollbar-gutter: stable`），任何时刻只有一个生效，避免「有滚动条/没滚动条」切换时内容横向跳动。
+- 弹层（偏好设置、移动端抽屉、锁屏、全局搜索）用 `useLayoutScrollLock(openRef)` 计数式锁定：第一次锁快照内联 `overflow`/`padding-right`，全部释放才恢复，叠层不会互相解锁。
+- 页面切换的离场动画用 `overflow: clip` 而不是 `hidden`——`hidden` 会把另一轴从 `visible` 提升为 `auto`，容器变成滚动容器，离场页更高时就会在动画中闪出滚动条。
+
+### 焦点与键盘可达性
+
+- 按产品要求**全局不显示焦点外框**：`src/style.css` 的无层规则 `:focus-visible { outline: none }` 同时覆盖自定义 outline 与浏览器默认 UA 焦点环，控件自身用边框/底色变化表达焦点。`e2e/a11y-focus-contrast.spec.ts` 断言「聚焦后 outline 为 none、box-shadow 与静止态一致」。
+- 弹层（`Select`）默认 `bodyLock: false` + `disableOutsidePointerEvents: false`：下拉滚动由布局滚动容器负责，避免每次打开把 `body` 设成 `pointer-events: none` 触发整页重算（CDP 4× 降速下每次打开的长任务从 66–108ms 降到 0）。
+
+### 返回顶部（弹弓按钮）
+
+- 组件 `QinSlingButton` 在 `src/components/core/base/qin-sling-button/`，由 `LayoutBackTop` 使用；拖出 40px 算「上膛」，松手触发回调，轻点与键盘 Enter 直接触发，拖拽中 Esc 取消，`prefers-reduced-motion` 下跳过弹簧与粒子。
+- 交互形态参考了 vue-bits 的 sling-button，但**代码是自研的**：react-bits / vue-bits 采用 MIT + Commons Clause，允许作为应用的一部分使用、禁止再分发组件本体，而本仓库以 npm 包形式分发模板，因此没有移植其代码，也没有引入 `motion` / `@hugeicons` 依赖。
+- 配色全部取自主题（`--primary`、`--primary-foreground` 与橡皮筋的 `color-mix(...var(--background))`），随亮暗主题与品牌色变化；井口默认不画静止底色（只保留几何半径），需要凹槽视觉时传 `well-color`；`e2e/layout-back-top.spec.ts` 覆盖轻点、拖拽上膛、未上膛不触发与键盘回车四条路径。
+
 ### 关于"曾经存在的 `src/ui` 契约层"
 
 M0–M2 期间实现过一套 `src/ui/` 契约层（14 个 `App*` 组件 + shadcn/naive 两套 adapter，3.5k 行，双库 e2e 全绿）。它解决的问题是"页面不写库代码"，但代价是**每个库都要把每个控件重新实现一遍**，而且遇到库能力差异就会出现降级（`multiple` 单选、`indeterminate` 不刷新、通知位置不可控、ARIA 全缺……）。
@@ -83,7 +112,7 @@ M0–M2 期间实现过一套 `src/ui/` 契约层（14 个 `App*` 组件 + shadc
 三条经验（踩过坑，写下来避免重复）：
 
 1. **oxlint 的 override 是"整体替换"**：同一个规则被后匹配的 override 命中时，前一条的配置会被完全覆盖。所以 R1-B 必须显式 `excludeFiles` 掉外壳与页面，否则它们的配置会被 R1-B 顶掉，表现为"规则看起来没生效"。
-2. 必须用 `pnpm lint` 验证，`pnpm exec oxlint src` 不加载项目配置（240 rules vs 179 rules），会看到一堆假 error。
+2. 必须用 `pnpm lint` 验证，`pnpm exec oxlint src` 不加载项目配置（256 rules vs 179 rules），会看到一堆假 error。
 3. `oxfmt --check` 也会检查 Markdown（本文档），改完文档要 `pnpm fmt`。
 
 ## 4. 主题注入
@@ -122,8 +151,8 @@ templates/
 ├── api/                     后端语言层（--api，当前只有 go）
 │   └── go/                  清单 + files/docs/backend.md（接口契约与环境变量说明）
 ├── shadcn/manifest.json     extends minimal，无额外依赖（页面直接用仓库视图）
-├── naive/                   extends minimal + 注入 naive-ui + 9 个页面
-├── element/                 extends minimal + 注入 element-plus + 9 个页面
+├── naive/                   extends minimal + 注入 naive-ui + 8 个页面覆盖
+├── element/                 extends minimal + 注入 element-plus + 7 个页面覆盖 + CRUD 适配层
 ├── antd/                    ant-design-vue
 ├── antdv-next/              antdv-next
 └── tdesign/                 tdesign-vue-next
@@ -143,12 +172,12 @@ templates/
 
 | 项 | 内容 |
 | --- | --- |
-| 保留页面 | `App.vue` + 9 个视图：`dashboard`（静态工作台）、`demo`（当前 UI 库的组件演示）、`auth/login`（唯一真实接口）、`exception/{403,404,500}`、`account/profile`、`shared/iframe`（路由生成器里是静态 import，必须留） |
+| 保留页面 | `App.vue` + 8 个视图：`dashboard`（静态工作台）、`demo`（当前 UI 库的组件演示）、`auth/login`（唯一真实接口）、`exception/{403,404,500}`、`account/profile`、`shared/iframe`（路由生成器里是静态 import，必须留） |
 | 路由 | `src/router/modules/{dashboard,demo,index}.ts` + `async.ts` 只挂「工作台 + 组件演示」 |
 | 数据来源 | 只有登录走真实接口；工作台/演示页/个人中心全静态；菜单来自前端路由（`accessMode: 'frontend'`，不请求 `/menu/all`） |
 | 后端语言 | `--api go`（默认）：`templates/api/go` 注入接口契约说明；新增语言只加目录 |
 | i18n | 补 `route.demo`（组件演示）、`route.demoComponents`（基础组件）、`common.save` |
-| 剪掉的 | 系统管理全部页面（`src/views/system`）、注册/忘记密码页、模板自带的 35 个业务页、`router/modules/{examples,operation}.ts`、依赖它们的单测与 11 个 e2e spec |
+| 剪掉的 | 系统管理全部页面（`src/views/system`）、注册/忘记密码页、模板自带的 35 个业务页、`router/modules/{examples,operation}.ts`、依赖它们的单测与 22 个 e2e spec |
 | e2e | 只留 `app.smoke` 的最小示例版 3 条：游客跳登录、登录进工作台（含登录成功提示）、侧栏进「组件演示 → 基础组件」；其余 spec（含只针对后端菜单的 `access-dashboard-index`）都在 `remove` 里剪掉 |
 | 端口 | `playwright.config.ts` 支持 `PLAYWRIGHT_PORT` 覆盖（默认 5455）；否则多个生成项目同时跑 e2e 会 `reuseExistingServer` 连到别人的 dev server |
 
@@ -165,17 +194,17 @@ templates/
 
 `src/theme/**` 与 `App.vue` 是组合根/主题适配层，R1-B 对它们豁免（否则非默认库产物一生成就 lint 红）。
 
-### 5.4 产物矩阵（2026-11-20 实测）
+### 5.4 产物矩阵（2026-11-20 实测快照；当前 JSON 口径见 §6）
 
 | 产物 | views | typecheck | build | test | lint | e2e | `bundle:check` |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 完整模板（默认 shadcn） | 45 | ✅ | ✅ | ✅ 108 用例 | ✅ | ✅ 43 passed | 552.9 / 576 KiB |
-| 生成 shadcn 最小示例 | 10 | ✅ | ✅ | ✅ | ✅ | ✅ 6/6 | **393.3 / 576 KiB** |
-| 生成 naive 最小示例 | 10 | ✅ | ✅ | ✅ | ✅ | ✅ 6/6（`--repeat-each=2` 12/12） | **562.4 / 720 KiB** |
-| 生成 element 最小示例 | 10 | ✅ | ✅ | ✅ 73 | ✅ | ✅ 6/6 | **556.1 / 640 KiB**（单 CSS 465.6 / 560） |
-| 生成 antd 最小示例 | 10 | ✅ | ✅ | ✅ 73 | ✅ | ✅ 6/6 | **631.7 / 730 KiB** |
-| 生成 antdv-next 最小示例 | 10 | ✅ | ✅ | ✅ 73 | ✅ | ✅ 6/6 | **697.2 / 800 KiB** |
-| 生成 tdesign 最小示例 | 10 | ✅ | ✅ | ✅ 73 | ✅ | ✅ 6/6 | **578.8 / 670 KiB** |
+| 完整模板（默认 shadcn） | 45 | ✅ | ✅ | ✅ 108 用例（当时） | ✅ | ✅ 43 passed | 567.1 / 576 KiB |
+| 生成 shadcn 最小示例 | 8 | ✅ | ✅ | ✅ | ✅ | ✅ 6/6 | **393.3 / 576 KiB** |
+| 生成 naive 最小示例 | 8 | ✅ | ✅ | ✅ | ✅ | ✅ 6/6（`--repeat-each=2` 12/12） | **562.4 / 720 KiB** |
+| 生成 element 最小示例 | 8 | ✅ | ✅ | ✅ 73 | ✅ | ✅ 6/6 | **556.1 / 640 KiB**（单 CSS 465.6 / 560） |
+| 生成 antd 最小示例 | 8 | ✅ | ✅ | ✅ 73 | ✅ | ✅ 6/6 | **631.7 / 730 KiB** |
+| 生成 antdv-next 最小示例 | 8 | ✅ | ✅ | ✅ 73 | ✅ | ✅ 6/6 | **697.2 / 800 KiB** |
+| 生成 tdesign 最小示例 | 8 | ✅ | ✅ | ✅ 73 | ✅ | ✅ 6/6 | **578.8 / 670 KiB** |
 
 预算按库下发（`scripts/bundle-size.mjs` 读 `package.json` 依赖自动识别）：每个库有 `cssAsset` / `jsAsset` / `total` 三个阈值。element-plus 是整包引入样式（单个 css 约 466 KiB），所以它的 `cssAsset` 单独放到 560 KiB；其余库 CSS 在 180 KiB 以内。
 
@@ -184,7 +213,7 @@ templates/
 ### 5.5 已知取舍
 
 - 生成项目里**没有** `tests/router/access-route-generator.spec.ts`（夹具依赖被剪掉的 `examples/operation` 路由模块）。
-- e2e 只留 `app.smoke` / `account-profile` / `access-dashboard-index`：其余 spec 依赖被剪掉的页面。
+- e2e 只留最小示例版的 `app.smoke.spec.ts`（3 条）；其余 20 个 spec（含 `account-profile`、`access-dashboard-index`、`system-*`）都在 `templates/minimal/manifest.json` 的 `remove` 里剪掉，`check-minimal.mjs` 会断言产物 e2e 只剩这一个文件。
 - 回归到后端菜单需要手工：`accessMode` 改回 `mixed` + 恢复 `router/modules` 的业务模块。
 - 六个库的产物（shadcn / naive / element / antd / antdv-next / tdesign）都验证过 typecheck / build / test / lint / e2e / `bundle:check`；`--ui` 缺清单时**明确失败**（不会生成半成品）。
 - 能力差异随库而变，逐库记录在各自页面文件头注释里：element 无 `v-loading` 之外的表格遮罩、`ElTree` 的 `default-checked-keys` 只增不减；antd 的 2 汉字按钮会自动插空格（`autoInsertSpace`）、弹层 role 固定 `tooltip`；tdesign 无 `Result` 组件、`t-input` 的 `$attrs` 落在包裹层。
@@ -325,15 +354,18 @@ npm create qin-admin@latest my-admin -- --ui naive
 | 命令 | 内容 |
 | --- | --- |
 | `pnpm fmt` / `fmt:check` | oxfmt（含 Markdown 与 Tailwind 类名排序） |
-| `pnpm lint` | oxlint（240 rules，含上面的 R1-A/R1-B） |
+| `pnpm lint` | oxlint（256 rules，含上面的 R1-A/R1-B） |
 | `pnpm typecheck` | `vue-tsc -b` |
-| `pnpm test` | vitest，16 文件 / 108 用例 |
+| `pnpm types:check` | `tsc -p tsconfig.scripts.json`（scripts / 生成器代码） |
+| `pnpm test` | vitest，36 文件 / 407 用例 |
 | `pnpm build` | `vue-tsc -b && vite build` |
 | `pnpm bundle:check` | 按产物库套预算 |
-| `pnpm test:e2e` | Playwright，65 项（43 passed / 22 skipped 为当前基线） |
-| `pnpm check` | 以上前四项串联 |
+| `pnpm test:e2e` | Playwright，23 个 spec / 86 条 `test()`；当前基线 72 passed / 22 skipped |
+| `pnpm deps:check` | `scripts/check-deps.mjs`：lockfile、templates import 与 manifest 依赖交叉校验 |
+| `pnpm locales:check` | `scripts/check-locale-usage.mjs`：`$t/$te` 字面量 key 与全部语言包对齐（zh/en key 数量未对齐也报错） |
+| `pnpm check` | 以上七项串联（`fmt:check` → `lint` → `typecheck` → `types:check` → `test` → `deps:check` → `locales:check`） |
 
-当前实测（默认产物）：lint 0 warning 0 error、typecheck 0 error、108 用例全过、build ✅、bundle 552.9 / 576 KiB、e2e 43 passed / 0 failed / 22 skipped。
+当前实测（默认产物）：lint 0 warning 0 error（414 文件 / 256 规则）、typecheck 0 error、407 用例全过、build ✅、bundle 567.1 / 576 KiB（存量债务线，见下）、e2e 72 passed / 0 failed / 22 skipped、语言 key 引用一致（112 个语言包文件 / 3083 处引用）。
 
 `bundle:check` 的 576 KiB 是**存量债务的临时线**：预算在 `a17b78f` 引入时产物 476 KiB，之后 4 个提交涨到 552.7 KiB，CI 在 master 上本来就是红的。收敛到 512 以下后应改回。
 
@@ -341,10 +373,10 @@ npm create qin-admin@latest my-admin -- --ui naive
 
 | 主题 | 结论 |
 | --- | --- |
-| 外壳依赖面 | `src/components/core` + `src/layouts` 共 37 个文件用到控件原语（22 种），全部固定为 shadcn |
-| 页面依赖面 | `src/views` 45 个文件、38 个直接使用 `@/components/ui/*`（换库时随库重写） |
+| 外壳依赖面 | `src/components/core` + `src/layouts` 共 40 个文件用到控件原语（23 种），全部固定为 shadcn |
+| 页面依赖面 | `src/views` 45 个 `.vue`、38 个直接使用 `@/components/ui/*`（换库时随库重写） |
 | Vben 对照 | 5 个 app 共用 ui-kit；adapter/component 273–787 行、16–27 个表单控件；`web-antd` 的 views 里只有 2 个文件直接 import antd |
-| bundle 曲线 | `a17b78f` 476.0 → HEAD 552.7 → 加契约层 538.9 → 移除后 552.9 KiB |
+| bundle 曲线 | `a17b78f` 476.0 → HEAD 552.7 → 加契约层 538.9 → 移除后 552.9 → 三轮增强后 567.1 KiB（余量 8.9 KiB，98.5%） |
 | naive 实测 | 页面与外壳都用 naive 时 650.2 KiB；`NSelect`/`NTabs` **完全没有** role/aria，需要 DOM 桥才能过 `getByRole` 断言 |
 | 访问控制 | 后端 `v0052` 种子把 `DashboardHome.route_path` 写成 `/dashboard`（与父目录同路径）→ 首次登录 500；前端已做 index 子路由容错，后端补 `v0089` 迁移修正 |
 | e2e 存量 | `app.smoke` 的 5 个失败根因是 fixture 漏 mock `/api/auth/captcha`（登录页 onMounted 取验证码配置），已修，现全绿 |
@@ -382,11 +414,11 @@ npm create qin-admin@latest my-admin -- --ui naive
 
 | 类型 | 内容 |
 | --- | --- |
-| 待办 | 把生成器发布为 `create-qin-admin` 包（当前只能仓库内运行）；CI 加三种产物的生成 + 门禁矩阵 |
-| 风险 | 非 shadcn 产物的包体（element 实测 556.1 KiB，800 KiB 预算余量充足；naive 562.4 / 720）；生成器剪枝清单随页面变动漂移 |
+| 待办 | 生成器 `create-qin-admin` 已发布（0.1.4），CI 的产物矩阵已覆盖六种 UI（`scripts/check-products.mjs --ui <lib>`）+ minimal job，剩余的是真实后端与视觉基线两套 e2e 的覆盖策略 |
+| 风险 | 非 shadcn 产物的包体（element 实测 556.1 KiB，预算 640 KiB；antdv-next 697.2 / 800；naive 562.4 / 720）；生成器剪枝清单随页面变动漂移 |
 | 风险 | 双库共存时暗色态需要两套变量同步；`style.css` token 变更要同时验证各库主题映射 |
-| 债务 | `bundle:check` 的 576 KiB 临时线需要收敛回 512 |
-| 债务 | e2e 22 个 skipped 用例（视觉截图 opt-in）未纳入 CI |
+| 债务 | `bundle:check` 的 576 KiB 临时线需要收敛回 512；当前已用 567.1 KiB（98.5%，余量 8.9 KiB），下一轮增强前应先拆 chunk（`basic` 路由与 locales 懒加载） |
+| 债务 | 真实后端（`QIN_ADMIN_E2E_REAL_BACKEND=1`）与视觉基线（`QIN_ADMIN_E2E_VISUAL=1`）两套 e2e 在 CI 中永不执行，共 5 处 `test.skip`；可用 nightly + docker-compose 补上，或明确写清只做本地验证 |
 
 ## 附录 A 术语
 

@@ -19,7 +19,7 @@ export default {
     created: '角色「{name}」已创建',
     dataScope: '数据范围',
     dataScopeHint:
-      '数据范围目前只读展示：角色编辑接口暂未接收该字段，后端数据范围闭环仍在后续阶段。',
+      '数据范围不在角色编辑接口里修改：请在表格行内用「设置数据范围」单独调整。',
     deleteConfirm: '删除后不可恢复，且只允许删除没有被引用的叶子角色。',
     deleteTitle: '确认删除角色「{name}」？',
     edit: '编辑角色',

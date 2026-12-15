@@ -1,5 +1,9 @@
 <script lang="ts" setup>
+import { computed } from 'vue';
+
 import { FooterDefaults } from '@/utils/preference';
+import { resolveIcpHref, resolveSafeHref } from './types';
+import type { FooterCopyright } from './types';
 
 defineOptions({ name: 'QinFooter' });
 
@@ -8,15 +12,25 @@ interface Props {
   height?: number;
   /** 是否吸附在当前布局容器底部。 */
   fixed?: boolean;
-  /** 默认页脚文案。 */
+  /** 结构化版权信息；提供时优先于 `text`，用于渲染公司链接与备案号。 */
+  copyright?: FooterCopyright | null;
+  /** 默认页脚文案，未提供版权信息时回退显示；留空则页脚不显示文字。 */
   text?: string;
 }
 
 const props = withDefaults(defineProps<Props>(), {
+  copyright: null,
   height: FooterDefaults.height,
   fixed: FooterDefaults.fixed,
-  text: 'Qin Admin',
+  text: '',
 });
+
+/** 备案号未配置链接时指向工信部备案查询首页，避免渲染成死链。 */
+const icpHref = computed(() => resolveIcpHref(props.copyright?.icpLink));
+/** 主体链接只接受 http(s)，其它协议按纯文本渲染。 */
+const companyHref = computed(() =>
+  resolveSafeHref(props.copyright?.companySiteLink),
+);
 </script>
 
 <template>
@@ -28,9 +42,37 @@ const props = withDefaults(defineProps<Props>(), {
   >
     <slot>
       <div
-        class="text-muted-foreground flex h-full items-center justify-center px-4 text-xs"
+        class="text-muted-foreground flex h-full items-center justify-center gap-x-1.5 px-4 text-xs"
       >
-        {{ props.text }}
+        <template v-if="props.copyright">
+          <span class="whitespace-nowrap"> © {{ props.copyright.date }} </span>
+          <a
+            v-if="companyHref"
+            :href="companyHref"
+            class="hover:text-foreground whitespace-nowrap underline-offset-2 transition-colors duration-200 hover:underline"
+            rel="noopener noreferrer"
+            target="_blank"
+          >
+            {{ props.copyright.companyName }}
+          </a>
+          <span v-else class="whitespace-nowrap">
+            {{ props.copyright.companyName }}
+          </span>
+          <template v-if="props.copyright.icp">
+            <span aria-hidden="true">·</span>
+            <a
+              :href="icpHref"
+              class="hover:text-foreground whitespace-nowrap underline-offset-2 transition-colors duration-200 hover:underline"
+              rel="noopener noreferrer"
+              target="_blank"
+            >
+              {{ props.copyright.icp }}
+            </a>
+          </template>
+        </template>
+        <span v-else-if="props.text" class="whitespace-nowrap">{{
+          props.text
+        }}</span>
       </div>
     </slot>
   </footer>

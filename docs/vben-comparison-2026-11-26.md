@@ -17,7 +17,7 @@
 | **已等价实现**（vben 修了，我们本来就没这问题） | 18 | 请求刷新竞态、权限初始化竞态、偏好存储、页签 `%XX`、双列宽度等 |
 | **误报**（初判命中，实测不成立） | 2 | 页签拖拽偏移、500 页重试假死 |
 | **不适用**（架构不同，前提不成立） | 13 | 级联层、turbo/workspace、eslint 桥接、双 OS matrix 等 |
-| **未实现但价值低** | 3 | 滚动锁、`dvh` 回退、最大化 Escape 还原 |
+| **未实现但价值低** | 1 | `dvh` 回退（滚动锁已于 2026-12-08 实现，最大化 Escape 已修） |
 
 **最值得先做的两条**（都是 5 个产物共有的"用户改了不生效"）——**均已修复，见各自小节「状态」行**：
 
@@ -72,7 +72,7 @@
 | vben 提交 | `ddc2bdd14` `fix(@vben/layouts): keep the side menu on pages outside the menu tree` (#8486) |
 | 我方症状（分布局不同） | `header-mixed`（`MixTopLeftDual`）：第二列**整体不渲染**；`left-dual`（`LeftDual`）：渲染**第一个一级菜单**的子级（错误分组） |
 | 证据 | `/account/profile` 真实存在但不进菜单树（`src/router/routes/static.ts:22-31` `isHide: true`；`src/utils/router/menu.ts:14` 转换前 `.filter(route => !route.meta?.isHide)`）<br>→ `use-layout-navigation.ts:352-359` watch 里**无条件回落**：`activeTopMenuPath.value = topMenu?.path ?? resolvedMenus.value[0]?.path ?? ''`<br>→ `:74-77` `currentTopMenu` 用 `activeTopMenuPath |  | resolvedMenus[0]?.path`兜底 → 命中第一个一级菜单<br>→`:122-124`header-mixed 的`sidebarMenus = currentRailMenu?.children ?? []`；`:83-85` `currentRailMenu`由`activeRailMenuPath`（`:369`置`railMenu?.path ?? ''`）查找，空串找不到 → `[]`<br>→ `:129-135` `shouldRenderSidebar = hasSidebar && (mobile \|\| (!isMixedNav && !hasRail) \|\| sidebarMenus.length > 0)`。header-mixed 下 `isMixedNav=false`、`hasRail=true`（`use-layout-mode.ts:47-49`），只剩 `sidebarMenus.length > 0` → **false** |
-| 附带 | 我们**完全没有** `hideInMenu` 语义（`grep -rn hideInMenu src/` = 0；`src/typings/router.d.ts` 只有 `hideChildrenInMenu`），所以"不在菜单里但可访问"的页面只能靠 `isHide`，而 `isHide` 同时把它从菜单树里剔除 |
+| 附带 | ~~我们**完全没有** `hideInMenu` 语义~~ → **2026-12-08 已补**：`RouteMeta.hideInMenu` 已实现于 `src/utils/router/menu.ts` 的 `routesToMenus`。语义：路由照常注册、可访问，只从菜单隐藏自身；有子路由时子项按原顺序提升到父级位置（可递归，子项 path 先用 `resolveRoutePath` 解析成完整绝对路径），无子路由则整条从菜单丢弃。`isHide` 仍是整棵子树从菜单移除，两者同时设置时 `isHide` 优先。单测 `tests/utils/router-menu.spec.ts`（8 用例） |
 | 改法 | `:358` 改 `if (topMenu) activeTopMenuPath.value = topMenu.path;`（否则保留上一次，`:352` 已有 `lastActiveMenuByTop` 可复用）；`:369` 同样 `if (!railMenu) return;`；`restoreActiveMenuContext():176-190` 去掉 `?? resolvedMenus[0]?.path` 兜底 |
 | 成本 | 0.5d（含 e2e：在 `/account/profile` 下断言侧栏仍在） |
 | **状态（2026-11-27 已修）** | 把这段判断从 hook 里抽成纯函数 `resolveActiveMenuContext(menus, activePath, currentTopPath, currentRailPath, useRail)` 放进 `layout-menu.ts`（可单测），规则：命中就更新、未命中**保留上一次**、只有上次的分组已不存在（权限变化导致菜单重建）才回落到第一个。hook 的 watch 与 `restoreActiveMenuContext` 统一走它。**e2e**：`布局菜单上下文 e2e` 的「双列布局下打开菜单外页面，第二列仍保留上一分组」修复前失败、修复后通过。 |
@@ -135,8 +135,8 @@
 
 | 项 | vben 提交 | 我方现状 | 改法 | 成本 |
 | --- | --- | --- | --- | --- |
-| 注入依赖 + lockfile 副本无断言 | `53b47f8ce`（knip，思想） | 有两次事故记录（`scripts/prepare-package.mjs` docblock、`scripts/create/index.mjs:916-918`）；`scripts/create/pnpm-lock.yaml` 被 `.gitignore:38` 忽略，只在 `prepublishOnly` 才发现过期；`templates/**` 40 处库 import（naive-ui 10、ant-design-vue 9、antdv-next 9、element-plus 8、tdesign-vue-next 10）与 manifest 注入无交叉校验 | 新增 `scripts/check-deps.mjs`（~80 行、零新依赖）：①两份 lockfile 逐字节相同；②templates bare import ⊆ manifest `packageJsonPatch.dependencies`；③manifest 的 `^range` 在根 lockfile 有满足版本。挂进 `check` | 0.5d |
-| `templates/minimal` 完全不进 CI | — | `scripts/check-products.mjs:32` 显式跳过 `'minimal'`，而它是所有产物的 `extends` 基线（30 项 remove + 8 条 replacement + `scripts/upgrade.mjs`） | 给 minimal 加产物生成 + 最小门禁（typecheck + build） | 0.5d |
+| 注入依赖 + lockfile 副本无断言 | `53b47f8ce`（knip，思想） | 有两次事故记录（`scripts/prepare-package.mjs` docblock、`scripts/create/index.mjs:916-918`）；`scripts/create/pnpm-lock.yaml` 被 `.gitignore:38` 忽略，只在 `prepublishOnly` 才发现过期；`templates/**` 47 处库 import（naive-ui 10、ant-design-vue 9、antdv-next 9、element-plus 9、tdesign-vue-next 10）与 manifest 注入无交叉校验 | 新增 `scripts/check-deps.mjs`（468 行、零新依赖，现 7 类断言）：①两份 lockfile 逐字节相同；②templates bare import ⊆ manifest `packageJsonPatch.dependencies`；③manifest 的 `^range` 在根 lockfile 有满足版本。挂进 `check` | 0.5d |
+| `templates/minimal` 完全不进 CI | — | `scripts/check-products.mjs:32` 显式跳过 `'minimal'`，而它是所有产物的 `extends` 基线（39 项 remove + 8 条 replacement + `scripts/upgrade.mjs`） | 给 minimal 加产物生成 + 最小门禁（typecheck + build） | 0.5d |
 | oxc 版本配对 | `0b863783e` | `oxfmt ^0.53.0`/`oxlint ^1.68.0` 各自浮动；`--type-aware` 实测直接崩（`Cannot find module oxlint-tsgolint@7.0.2001`）；`oxlint.config.ts` 14 条 type-aware 规则写死 off | ①0.5h 锁配对 + 清 `node_modules` 残留双版本；②1–2d 装 `oxlint-tsgolint` 分 3–5 批开 14 条 | 0.5h / 1–2d |
 | 运行时配置 hash 化 + CI 三改 | `1d6842fa6` | `vite/plugins/extra-app-config.ts` 100% 是改前形态（`:7 _app.config.js`、`:40` 用 `?v=` query） | `_app-config-{version}-{hash}.js`（1-2h）+ `ci-ok` 聚合 job / 抽 setup action / 加 `.node-version`（1h） | 2.5h |
 | 运行时配置 hash 化（状态） | 同上 | 已改为 `_app.config-<version>-<hash>.js`：`GLOBAL_CONFIG_FILE_NAME = '_app.config'`、新增 `createRuntimeConfigFileName()`、`generateBundle` 用 `assetFileName`（原先 emit 的是无 hash 固定名，与入口页引用不一致） | ✔ `pnpm build` 产物 `dist/_app.config-1.0.0-3ad67357.js`，`dist/index.html` 引用同名；`README.md:254` 与 `src/composables/use-app-config.ts` 注释同步改名 |
@@ -176,7 +176,19 @@
 
 **第 4 批验收（含收尾两项）**：`pnpm check` EXIT=0（19 文件 **137** 用例）、`pnpm build` ✅、`bundle:check` **553.6 / 576 KiB**、全量 e2e **46 passed / 22 skipped / 0 failed**（59.6s）、`minimal:check` ✅。
 
-**第 4 批已全部完成**。P3 低优先项经用户确认后逐条处理：四条已修（2026-11-28），级联层不做完整方案但修掉了唯一真冲突，`dvh` 回退经查证不需要。ICP 备案、`hideInMenu` 语义、顶栏按钮位置、小部件拖拽排序仍保留不做。
+**第 4 批已全部完成**。P3 低优先项经用户确认后逐条处理：四条已修（2026-11-28），级联层不做完整方案但修掉了唯一真冲突，`dvh` 回退经查证不需要。ICP 备案、顶栏按钮位置、小部件拖拽排序已于 **2026-12-08 按用户要求补做完毕**（见下一小节）；`hideInMenu` 语义同日实现（`meta.hideInMenu` 只隐藏当前路由自身、路由仍可访问，有子路由时子项提升到父级位置；`isHide` 仍是整棵子树移除且优先），详见 P0-4 的「附带」行。
+
+### P3 追加（2026-12-08 用户反馈批次：ICP 备案 + 顶栏小部件）
+
+| 项 | vben 提交 / 语义 | 改前我方现状 | 结果 |
+| --- | --- | --- | --- |
+| **ICP 备案** | 版权偏好 `copyright = { companyName, companySiteLink, date, enable, icp, icpLink, settingShow }`（`packages/@core/preferences/src/types.ts`），footer 版权组件把公司名与备案号渲染成链接 | `CopyrightDefaults` 只有 `companyName/date/enable/settingShow`；`use-basic-layout.ts` 把版权拼成一段纯文本传给页脚，没有链接、没有备案字段 | ✔ **已实现**：`CopyrightDefaults` 增 `companySiteLink/icp/icpLink`；页脚逻辑收敛成纯函数 `src/components/core/layouts/qin-footer/types.ts` 的 `buildFooterCopyright` / `resolveIcpHref`（留空回退 `https://beian.miit.gov.cn/`）/ `resolveSafeHref`（渲染期只放行 http(s)，挡住 `javascript:`），页脚渲染「公司名 · 备案号」两个 `target="_blank"` 链接；偏好设置「布局 → 版权」新增 5 个输入并加长度/URL 校验。单测 `tests/utils/footer-copyright.spec.ts` 8 条 + `tests/utils/preferences.spec.ts` 校验用例；e2e `e2e/footer-copyright.spec.ts` 走真实设置面板改值后断言页脚文本与两个链接 |
+| **顶栏按钮位置** | `WidgetPreferences` 每个部件 = 布尔开关 + `xxxButtonPosition: 'header' \| 'user-dropdown' \| 'none'` | 只有 9 个布尔开关；`layout-header-actions.vue` 的渲染顺序写死，无法把按钮挪进用户下拉菜单 | ✔ **已实现**：偏好新增 `widget.order`（默认 8 个 key：搜索/刷新/全屏/语言/时区/通知/偏好设置/主题）与 `widget.userMenu`（可转移 5 个：搜索/刷新/全屏/主题/偏好设置；通知需弹层、语言与时区需二级菜单，本轮不支持）；`widget-layout.ts` 做归一化（过滤未知 key、去重、按默认顺序补齐）；`widget-order-list.vue` 提供拖拽手柄与上移/下移按钮 +「顶栏 / 用户菜单」切换；后台仍以布尔开关控制启用 |
+| **小部件拖拽排序** | 偏好面板 `draggable-list`（`blocks/draggable-list.vue`）拖动调整顶部小部件顺序，偏好比较对数组顺序敏感（PR #8179） | 无排序概念 | ✔ **同上**：`widget.order` 即渲染顺序，设置面板可拖拽或上移/下移；顺序变化立即反映到顶栏 |
+
+**验收（2026-12-08）**：`pnpm check` EXIT=0（24 文件 **193** 用例，oxlint 0 warning / 0 error）、全量 e2e **58 passed / 22 skipped / 0 failed**、`minimal:check` ✅、`pnpm products:check` 六产物门禁 ✅。
+
+**踩坑**：加入数组型偏好字段后应用启动即崩 `DataCloneError: Failed to execute 'structuredClone' on 'Window': [object Object] could not be cloned.`——`normalizePreferenceSnapshot` 用 `structuredClone(value)` 复制偏好值，而 `initializePreferences` 传入的是 Vue 响应式 Proxy（数组字段无法克隆，此前只有标量字段所以没暴露）。改为 `clonePreferenceValue = JSON.parse(JSON.stringify(value))`，并补「响应式快照数组字段」回归用例。
 
 ### P3 低优先（2026-11-28 已处理完四条）
 
@@ -199,7 +211,7 @@
 | **页签拖拽排序 1 位偏移** | `src/store/modules/tabbar.ts:116-134` `moveTab` 先 `splice(sourceIndex,1)` 再用删除前算出的 `targetIndex` 插入，看起来"向右拖会偏 1" | 仿真 SortableJS 语义（`onEnd` 用 `event.newIndex` 在**旧数组**里取 `targetKey`，随后 `moveTab` 删源再按旧 targetIndex 插入）：5 元素全排列 20 组拖动，**结果与 DOM 顺序 100% 一致**（`/tmp/mvtest2.mjs` "全部一致"）。偏移直觉不成立，因为它恰好抵消了 `newIndex` 的语义（`newIndex` 是目标元素移动后的新下标，而非原下标）。**无需改** |
 | **500 页"重试"复用 in-flight 任务假死** | `src/views/exception/500/index.vue:34-39` 的 `resetAccessCheck()`（`src/store/modules/access.ts:67-72`）不动 `sessionVersion`，而 `access-initializer.ts:36-38` 会复用同版本的 in-flight promise | `access-initializer.ts:81-85` 是 `promise.finally(() => { if (initializationTask?.promise === trackedPromise) initializationTask = undefined; })` —— **`finally` 回调先于外层 await 的 catch 执行**。仿真复验（`/tmp/vr6.cjs`）：进入 fetch reject 的 catch 时 `initializationTask === undefined`，即用户看到 500 页的时刻任务已清空，重试**真的会重新发起**。**无需改**（该 `resetAccessCheck` 不清版本也仍然是安全的，因为任务已被 finally 清掉） |
 
-### 2.2 已等价实现（13 条）
+### 2.2 已等价实现（18 条）
 
 | vben 提交 | vben 问题 | 我方为何不命中 |
 | --- | --- | --- |
@@ -233,7 +245,7 @@
 | `bd888fc77` (#8492) SSE base 前缀 | 走 `client.instance.getUri(axiosConfig)` 复用 axios baseURL，且 SSE 业务零调用 |
 | `61c07936c` (#8442) 字典 store | `src/api/core/dict.ts:144-152` 业务调用点为零；等真接后端字典再做（届时必须带 batchToken 陈旧响应丢弃语义） |
 | `26706d65c` (#8482) 45 个包补 typecheck | 单包无 workspace，`vue-tsc -b` 已等效（`.tmp/*.tsbuildinfo` 存在） |
-| `53b47f8ce` knip 依赖门禁 | 25 个 dependencies 全有真实 import（624 文件扫描）；`templates/**` 40 处库 import 会让 knip 直接报 unlisted。真洞在"注入依赖一致性"，用 `check-deps.mjs` 针对性解决（P2） |
+| `53b47f8ce` knip 依赖门禁 | 25 个 dependencies 全有真实 import（624 文件扫描）；`templates/**` 47 处库 import 会让 knip 直接报 unlisted。真洞在"注入依赖一致性"，用 `check-deps.mjs` 针对性解决（P2） |
 | `81619b609` / `bf8c3d641` / `244254167` eslint↔oxlint 桥接 | 前提是双 linter 漂移，我们只有 oxlint。**代偿项要记住**：`oxlint.config.ts:414-424` 忽略 `**/*.json`/`**/*.md`/`**/*.svg`/`**/*.yaml`/`**/*.yml`/`src/components/ui/**`，这些路径只有 oxfmt 与 `vue-tsc` 兜底 |
 | `2c1e643ab` nested-ternary 规则迁移 | 未开这条；可借的是"fix 与 check 两路步骤顺序写死"的纪律（现 `fmt:check` 在 `lint` 前，`lint:fix` 只跑 oxlint） |
 | `d8502be98` perfectionist 排序调整 | 无 perfectionist |
@@ -248,7 +260,7 @@
 
 | 项 | 说明 |
 | --- | --- |
-| 滚动锁（`8c8790265` #8456、`16ebc6779`、`c2a85f4ec`） | 无实现（`grep useScrollLock\|scroll-lock\|scrollbar-gutter` 只命中偏好字段与 UI 原语的 `overflow-hidden` 类）；shadcn Dialog 自带 reka 的锁（锁 body，多弹窗叠加会互相解锁）。vben 锁的是布局滚动容器 + `scrollbar-gutter: stable`，若要做需先统一滚动容器抽象。价值中低 |
+| 滚动锁（`8c8790265` #8456、`16ebc6779`、`c2a85f4ec`） | ✔ **2026-12-08 已实现轻量版**：`.qin-layout-scroller { scrollbar-gutter: stable }`（滚动条不吃宽度，切换时不横向跳动）+ `src/composables/use-scroll-lock.ts` 的计数式锁（`useLayoutScrollLock(openRef)`，叠层不互相解锁，`scrollbar-gutter: stable` 时补偿为 0）。接入偏好设置 / 移动端抽屉 / 锁屏 / 全局搜索；单测 18 条 |
 | 布局 `dvh` 回退 | 见 P3 |
 | 最大化 Escape 还原 | 见 P3 |
 

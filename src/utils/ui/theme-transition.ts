@@ -29,15 +29,17 @@ function canAnimateThemeChange(): boolean {
 /**
  * View Transition 不可用时直接更新状态；键盘触发按钮时没有有效点击坐标，
  * 此时从按钮中心开始扩散，保证鼠标和键盘操作都能得到自然反馈。
+ *
+ * 返回值表示这段过渡是否正常播放完成：被下一次主题切换中止时返回 false。
  */
 export async function runThemeTransition(
   event: MouseEvent,
   targetDark: boolean,
   updateTheme: () => void,
-): Promise<void> {
+): Promise<boolean> {
   if (!canAnimateThemeChange()) {
     updateTheme();
-    return;
+    return true;
   }
 
   const target = event.currentTarget;
@@ -66,7 +68,7 @@ export async function runThemeTransition(
     .startViewTransition;
   if (!startViewTransition) {
     updateTheme();
-    return;
+    return true;
   }
 
   const transition = startViewTransition.call(document, async () => {
@@ -78,6 +80,12 @@ export async function runThemeTransition(
 
   try {
     await transition.finished;
+    return true;
+  } catch {
+    // 快速连点主题时上一段过渡会被 skipTransition() 中止，finished 以 AbortError
+    // 拒绝——这是预期路径。调用点统一用 void 忽略返回值，若不在这里吞掉，
+    // 被中止的那次会在 window 上冒成 unhandledrejection；返回 false 表示被中止。
+    return false;
   } finally {
     if (activeTransition === transition) {
       activeTransition = undefined;

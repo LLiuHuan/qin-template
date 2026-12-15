@@ -21,6 +21,14 @@ interface RequestClientExtension<
    * raw: 完整 AxiosResponse；body: response.data；data: 按业务协议解包后的数据。
    */
   responseReturn?: Mode;
+  /**
+   * 关闭该请求失败时的全局错误提示。
+   *
+   * 页面已经就地展示错误（表单红条、列表错误行）时必须设置，否则同一失败会
+   * 「右上角 toast + 页内提示」出现两次。与 `silentError` 的区别：后者由重试
+   * 逻辑维护、每次请求都会重写，业务侧不能用；本字段只由业务显式声明。
+   */
+  muteErrorToast?: boolean;
 }
 
 type RequestClientConfig<

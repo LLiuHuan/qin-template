@@ -1,4 +1,5 @@
 import type { FrameworkMenu } from '../menu';
+import type { FooterCopyright } from '../qin-footer/types';
 import type {
   ContentCompactType,
   HeaderMenuAlignType,
@@ -77,6 +78,8 @@ export interface QinLayoutProps {
   footerEnable?: boolean;
   footerFixed?: boolean;
   footerHeight?: number;
+  /** 结构化页脚版权信息；提供时页脚渲染公司链接与备案号，否则回退 ``footerText``。 */
+  footerCopyright?: FooterCopyright | null;
   footerText?: string;
 }
 

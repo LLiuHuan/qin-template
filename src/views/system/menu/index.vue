@@ -45,6 +45,7 @@ import {
 } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { $t } from '@/locales';
+import { resolveSafeHref } from '@/utils/common/url';
 
 defineOptions({ name: 'SystemMenuPage' });
 
@@ -331,6 +332,16 @@ function buildPayload(): MenuEditPayload | undefined {
     }
   } else if (!form.routeName.trim() || !form.routePath.trim()) {
     notify($t('systemMenu.routeName'), { description: $t('auth.required') });
+    return undefined;
+  }
+
+  // 外链最终会写进菜单 meta.href 并在前端做 http(s) 校验；这里提前拦截，
+  // 避免把 javascript:/data: 之类的地址存进后端。空值允许，便于先建目录占位。
+  const link = form.link.trim();
+  if (isExternal.value && link && !resolveSafeHref(link)) {
+    notify($t('systemMenu.link'), {
+      description: $t('systemMenu.linkInvalid'),
+    });
     return undefined;
   }
 

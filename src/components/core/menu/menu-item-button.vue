@@ -47,24 +47,34 @@ const fallbackText = computed(() => {
       styleType === 'plain'
         ? 'rounded-none before:absolute before:inset-y-0 before:left-0 before:w-0.5 before:rounded-r-full'
         : 'rounded-md',
+      // 列间距按状态各自声明：Tailwind 里同属性的多个工具类最终由 CSS 顺序决定，
+      // 基础 class 里再写一份 gap 会压掉这里的取值（曾导致折叠+标题态实际是 gap-3）。
       collapsed
         ? collapsedShowTitle
-          ? 'h-12 flex-col justify-center gap-0.5 px-0.5 py-1'
-          : 'justify-center px-2'
-        : 'justify-start px-3',
+          ? 'min-h-12 flex-col justify-center gap-1 px-0.5 py-2'
+          : // 纯图标收起态固定为单行高度，条目高度不再随侧栏宽度变化：
+            // 悬停展开/收起时列表不会因为正方形条目按 224px 宽度重排而抖动。
+            'h-10 justify-center px-0'
+        : 'h-10 justify-start gap-3 px-3',
     ]"
     :style="{
       paddingLeft: collapsed ? undefined : `${12 + level * 14}px`,
     }"
-    class="group relative flex h-10 w-full cursor-pointer items-center gap-3 text-sm font-medium transition-[color,background-color,box-shadow,transform] duration-200 ease-out active:scale-[0.99]"
+    class="group relative flex w-full cursor-pointer items-center text-sm font-medium transition-[color,background-color,box-shadow,transform] duration-200 ease-out active:scale-[0.99]"
     type="button"
     @click="emit('click')"
   >
-    <QinIcon v-if="item.icon" :icon="item.icon" class="size-4 shrink-0" />
+    <QinIcon
+      v-if="item.icon"
+      :class="collapsed && !collapsedShowTitle ? 'size-5' : 'size-4'"
+      :icon="item.icon"
+      class="shrink-0"
+    />
     <span
       v-else-if="collapsed"
       aria-hidden="true"
-      class="bg-sidebar-accent text-sidebar-foreground/70 group-hover:bg-sidebar-accent group-hover:text-sidebar-primary flex size-6 shrink-0 items-center justify-center rounded-md text-[11px] font-semibold transition-[color,background-color,transform] duration-200 group-hover:scale-105"
+      :class="collapsedShowTitle ? 'size-4 text-[10px]' : 'size-5 text-xs'"
+      class="bg-sidebar-accent text-sidebar-foreground/70 group-hover:bg-sidebar-accent group-hover:text-sidebar-primary flex shrink-0 items-center justify-center rounded-md font-semibold transition-[color,background-color,transform] duration-200 group-hover:scale-105"
     >
       {{ fallbackText }}
     </span>

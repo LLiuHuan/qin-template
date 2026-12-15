@@ -29,6 +29,7 @@ export default {
     extension: 'Extension',
     filterAppId: 'Application ID',
     filterName: 'File name',
+    invalidUrl: 'Only absolute http(s) URLs are allowed',
     kind: 'Kind',
     kindAll: 'All kinds',
     kindAudio: 'Audio',

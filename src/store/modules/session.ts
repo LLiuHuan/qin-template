@@ -7,6 +7,7 @@ import AuthAPI, { AuthRequestError } from '@/api/core/auth';
 import UserAPI from '@/api/core/user';
 import { $t } from '@/locales';
 import { publishSessionSyncEvent } from '@/utils/cross-tab-sync';
+import { localStg, storageLocalKeys } from '@/utils/storage';
 import { useAccessStore } from './access';
 
 export type SessionUser = UserInfo;
@@ -122,6 +123,9 @@ export const useSessionStore = defineStore(
       loginLoading.value = true;
       let loginSessionVersion: number | undefined;
       try {
+        // 广播前要带上「被替换掉的旧持久 token」，接收方据此避免误删它人刚写入的凭据。
+        const previousPersistedToken =
+          localStg.get(storageLocalKeys.token) ?? null;
         const { accessToken: token } = await AuthAPI.loginApi(credentials);
         if (attempt !== loginAttempt) throw new StaleSessionError();
         resetSessionState(false);
@@ -130,7 +134,13 @@ export const useSessionStore = defineStore(
         loginAccount.value = credentials.account;
         const userInfo = await initializeSession();
         if (attempt !== loginAttempt) throw new StaleSessionError();
-        publishSessionSyncEvent('login');
+        // setAccessToken 可能写 localStorage 也可能只写 sessionStorage（未勾选
+        // 「记住登录」），必须在它和 initializeSession 之后读取，才能把发送方
+        // 实际落盘的持久化 token 交给其它标签页；没有持久化 token 时传 null。
+        publishSessionSyncEvent('login', {
+          previousToken: previousPersistedToken,
+          token: localStg.get(storageLocalKeys.token) ?? null,
+        });
         return userInfo;
       } catch (error) {
         // 较早的登录请求失败时，不能清除较新请求已经建立的会话。

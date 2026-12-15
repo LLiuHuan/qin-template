@@ -102,7 +102,7 @@ function handleKeydown(event: KeyboardEvent) {
     <Button
       v-else
       :aria-label="$t('common.closeTab', { title: tab.title })"
-      class="hover:bg-tabbar-foreground/10 -mr-1 size-4 shrink-0 rounded-sm opacity-70 transition-[opacity,background-color,transform] duration-150 group-hover/tab:opacity-100 hover:scale-110"
+      class="hover:bg-tabbar-foreground/10 -mr-1.5 size-6 shrink-0 rounded-sm opacity-70 transition-[opacity,background-color,transform] duration-150 group-hover/tab:opacity-100 hover:scale-110"
       data-tab-close
       size="icon-xs"
       type="button"

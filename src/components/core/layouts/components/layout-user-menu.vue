@@ -93,6 +93,8 @@ const identity = computed(
         </span>
       </DropdownMenuLabel>
       <DropdownMenuSeparator class="mx-0 mt-3 mb-3" />
+      <slot name="widgets" />
+      <DropdownMenuSeparator v-if="$slots.widgets" class="mx-0 mb-3" />
       <DropdownMenuItem
         class="mb-3 rounded-md px-2 py-2 last:mb-0"
         @select="emit('profile')"

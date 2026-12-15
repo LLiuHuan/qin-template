@@ -252,7 +252,7 @@ function handleRowAction(name: string): void {
       >
         <textarea
           v-model="remark"
-          class="border-input placeholder:text-muted-foreground focus-visible:border-ring w-full rounded-md border bg-transparent px-3 py-2 text-sm outline-none"
+          class="border-input placeholder:text-muted-foreground w-full rounded-md border bg-transparent px-3 py-2 text-sm outline-none"
           placeholder="请输入备注信息"
           rows="4"
         />

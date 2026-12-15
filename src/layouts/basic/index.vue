@@ -29,7 +29,7 @@ const preferencesOpen = ref(false);
 const accessStore = useAccessStore();
 
 const {
-  footerText,
+  footerCopyright,
   handleExpiredLogin,
   handleLocaleChange,
   handleLogout,
@@ -53,6 +53,7 @@ const {
 <template>
   <LayoutNetworkStatus />
   <QinLayout
+    ref="layoutRef"
     :breadcrumb-enable="preferences.breadcrumb.enable"
     :breadcrumb-hide-only-one="preferences.breadcrumb.hideOnlyOne"
     :breadcrumb-show-home="preferences.breadcrumb.showHome"
@@ -115,7 +116,7 @@ const {
     :sidebar-width="preferences.sidebar.width"
     :navigation-accordion="preferences.navigation.accordion"
     :navigation-style-type="preferences.navigation.styleType"
-    :footer-text="footerText"
+    :footer-copyright="footerCopyright"
     :title="preferences.app.name"
     @update:sidebar-collapsed="preferences.sidebar.collapsed = $event"
     @update:sidebar-extra-collapsed="preferences.sidebar.extraCollapse = $event"
@@ -136,6 +137,7 @@ const {
         "
         :locale="preferences.app.locale"
         :menus="menus"
+        :order="preferences.widget.order"
         :enable-search-shortcut="
           preferences.shortcutKeys.enable &&
           preferences.shortcutKeys.globalSearch
@@ -156,6 +158,7 @@ const {
         :user-avatar="sessionStore.user?.avatar"
         :user-description="sessionStore.user?.description"
         :user-email="sessionStore.user?.email"
+        :user-menu="preferences.widget.userMenu"
         :user-name="sessionStore.displayName"
         @locale-change="handleLocaleChange"
         @lock="requestLock"

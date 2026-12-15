@@ -47,16 +47,35 @@ const WidgetDefaults = {
   themeToggle: true,
   /** 是否显示时区入口。 */
   timezone: true,
+  /** 顶栏小部件在顶栏中的排列顺序，未知 key 会被忽略、缺失 key 按默认顺序补齐。 */
+  order: [
+    'globalSearch',
+    'refresh',
+    'fullscreen',
+    'languageToggle',
+    'timezone',
+    'notification',
+    'preferences',
+    'themeToggle',
+  ],
+  /** 收进用户下拉菜单的小部件 key（仅支持可转移的部件，其余 key 会被忽略）。 */
+  userMenu: [] as string[],
 };
 
 /** 版权区配置。 */
 const CopyrightDefaults = {
   /** 版权主体名称。 */
   companyName: 'Qin Admin',
+  /** 版权主体链接，留空时页脚只渲染纯文本。 */
+  companySiteLink: '',
   /** 版权年份。 */
   date: '2026',
   /** 是否显示版权信息。 */
   enable: true,
+  /** 备案号，例如「京ICP备2021000000号-1」，留空时不渲染备案信息。 */
+  icp: '',
+  /** 备案号链接，留空时回退到工信部备案查询首页。 */
+  icpLink: '',
   /** 是否在偏好设置中显示版权配置。 */
   settingShow: true,
 };

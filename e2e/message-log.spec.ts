@@ -224,7 +224,7 @@ test('邮件详情显示脱敏正文，短信详情改为说明', async ({ page 
   const detail = page.getByRole('dialog').filter({ hasText: '记录详情' });
   await expect(detail).toBeVisible({ timeout: 10_000 });
   await expect(detail.getByText('您的验证码是 ******')).toBeVisible();
-  await detail.getByRole('button', { name: '关闭' }).click();
+  await detail.getByRole('button', { name: '关闭', exact: true }).click();
 
   await page.getByRole('tab', { name: '短信记录' }).click();
   await page

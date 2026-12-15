@@ -19,6 +19,7 @@ export default {
     filterType: '菜单类型',
     icon: '菜单图标',
     link: '外部链接',
+    linkInvalid: '外部链接必须以 http:// 或 https:// 开头',
     pageSummary: '共 {total} 条根菜单',
     permission: '关联权限码',
     permissionHint: '多个权限码用英文逗号分隔；按钮类型必须填写',

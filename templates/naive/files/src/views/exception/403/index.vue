@@ -15,7 +15,7 @@ const router = useRouter();
     >
       <template #footer>
         <NButton type="primary" @click="router.replace('/auth/login')">
-          {{ $t('exception.backLogin') }}
+          {{ $t('exception.backHome') }}
         </NButton>
       </template>
     </NResult>

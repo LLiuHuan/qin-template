@@ -21,7 +21,7 @@ const router = useRouter();
       </template>
       <template #extra>
         <ElButton type="primary" @click="router.replace('/auth/login')">
-          {{ $t('exception.backLogin') }}
+          {{ $t('exception.backHome') }}
         </ElButton>
       </template>
     </ElResult>

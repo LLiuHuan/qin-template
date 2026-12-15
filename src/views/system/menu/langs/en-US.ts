@@ -23,6 +23,7 @@ export default {
     filterType: 'Menu type',
     icon: 'Icon',
     link: 'External link',
+    linkInvalid: 'The external link must start with http:// or https://',
     pageSummary: '{total} root menus',
     permission: 'Permission codes',
     permissionHint: 'Separate multiple codes with commas; required for buttons',

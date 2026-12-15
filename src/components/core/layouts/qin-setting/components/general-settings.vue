@@ -47,7 +47,7 @@ const preferences = useSettingStore().preferences;
       <Select v-model="preferences.app.timezone">
         <SelectTrigger
           :aria-label="$t('setting.timezone')"
-          class="w-40 text-xs"
+          class="w-36 text-xs"
           size="sm"
         >
           <SelectValue :placeholder="$t('setting.selectTimezone')" />

@@ -101,15 +101,40 @@ function resolvePageLeaveConfirmation(confirmed: boolean): void {
   pendingConfirmation.value?.resolve(confirmed);
 }
 
+/**
+ * 布局卸载时强制结算挂起的确认并重置串行队列。
+ *
+ * 弹窗宿主（BasicLayout）只覆盖登录后的布局，会话过期、跨标签退出登录等场景会在
+ * 弹窗未点选时直接卸载布局：此时 pending 永远不会被 resolve，`confirmationQueue`
+ * 也永久停在这次等待上，之后任何导航都会静默卡死，只能整页刷新。
+ * 因此这里用「视为取消」结算挂起项，并把队列恢复为已完成状态。
+ */
+function resetPageLeaveState(): void {
+  // 只在确实挂起时结算，正常卸载不会误触任何并发中的确认。
+  pendingConfirmation.value?.resolve(false);
+  pendingConfirmation.value = undefined;
+  dirtyPages.clear();
+  confirmationQueue = Promise.resolve();
+}
+
 /** 页面表单只需要提供 dirty 状态，具体拦截由布局、路由和标签栏统一完成。 */
 function usePageLeaveGuard(
   dirty: MaybeRefOrGetter<boolean>,
   options: PageLeaveGuardOptions = {},
 ) {
   const route = useRoute();
-  const key = computed(() =>
-    options.key ? toValue(options.key) : route.fullPath,
-  );
+  // 未显式传 key 时，在首次执行（挂载）时固化当时的 route.fullPath 快照。
+  // 若继续跟随路由变化：keep-alive 下切页签只改变路由而不销毁组件，watch 会把
+  // dirty 从旧地址迁移到新地址，旧页面的未保存拦截反而丢失。显式传入 key 时
+  // 保持响应式，供同一页面内多个表单用更细粒度的键区分。
+  let frozenKey: string | undefined;
+  const key = computed(() => {
+    if (options.key) return toValue(options.key);
+    frozenKey ??= route.fullPath;
+    return frozenKey;
+  });
+  // 记录最近一次真正注册的键，卸载时清理的必须是它（默认分支即上面的固化键）。
+  let registeredKey: string | undefined;
 
   watch(
     [key, () => toValue(dirty), () => toValue(options.message)],
@@ -117,12 +142,16 @@ function usePageLeaveGuard(
       const previousKey = previous?.[0];
       if (previousKey && previousKey !== currentKey)
         dirtyPages.delete(previousKey);
+      registeredKey = currentKey;
       setPageDirty(currentKey, isDirty, message);
     },
     { immediate: true },
   );
 
-  onScopeDispose(() => dirtyPages.delete(key.value));
+  onScopeDispose(() => {
+    const disposedKey = registeredKey ?? key.value;
+    if (disposedKey) dirtyPages.delete(disposedKey);
+  });
 
   return {
     clear: () => setPageDirty(key.value, false),
@@ -140,6 +169,7 @@ function usePageLeaveConfirmationState() {
 export {
   clearDirtyPages,
   confirmPageLeave,
+  resetPageLeaveState,
   resolvePageLeaveConfirmation,
   setPageDirty,
   usePageLeaveConfirmationState,

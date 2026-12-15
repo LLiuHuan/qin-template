@@ -26,5 +26,15 @@ export const demoRoute: RouteRecordRaw = {
         order: 1,
       },
     },
+    {
+      path: 'list-page',
+      name: 'DemoListPage',
+      component: () => import('@/views/demo/list-page/index.vue'),
+      meta: {
+        title: 'route.demoListPage',
+        icon: 'lucide:table-properties',
+        order: 2,
+      },
+    },
   ],
 };

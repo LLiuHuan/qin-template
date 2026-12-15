@@ -3,11 +3,35 @@ import { storagePrefix } from '@/utils/storage';
 
 const CHANNEL_NAME = `${storagePrefix}cross-tab-sync`;
 const STORAGE_EVENT_KEY = `${storagePrefix}cross-tab-sync-event`;
-const PROTOCOL_VERSION = 1;
+// 协议版本随事件结构变化递增：v2 的 login 事件新增了必填 payload（token 与
+// previousToken），旧版本页面无法识别，会把它当成「不带 token 的登录消息」并误删
+// 共享凭据，因此 login 只接受当前版本。logout/expired 的事件结构在 v2 没有变化，
+// 继续接受 v1 消息，否则部署/HMR 混版窗口内旧标签页的退出事件会被整体丢弃。
+const PROTOCOL_VERSION = 2;
+const MIN_SUPPORTED_PROTOCOL_VERSION = 1;
 const MAX_EVENT_AGE = 60_000;
 const MAX_SEEN_EVENTS = 100;
 
 export type SessionSyncEventType = 'expired' | 'login' | 'logout';
+
+/**
+ * 登录事件携带发送方写入 localStorage 的持久化 token（未勾选「记住登录」时为 null）。
+ *
+ * 同源标签页共享同一份 localStorage，token 在广播之前就已经保存在双方都能读到的
+ * 存储里，因此把它放进 BroadcastChannel 消息不会额外扩大凭据暴露面；接收方需要
+ * 这个值来区分「新账号刚写入的 token」和「旧账号残留的 token」。
+ */
+export interface SessionLoginPayload {
+  /** 发送方登录后写入 localStorage 的持久化 token（未勾选「记住登录」时为 null）。 */
+  token: string | null;
+  /**
+   * 发送方登录前共享存储里的旧 token。
+   *
+   * 接收方只在「本地值仍是这个旧 token」时才删除；若本地值已被另一个标签页
+   * 换成新 token（两个标签同时登录不同账号），删除会误伤后写入的凭据。
+   */
+  previousToken: string | null;
+}
 
 interface EventBase {
   id: string;
@@ -22,8 +46,12 @@ export type CrossTabSyncEvent =
       type: 'preferences';
     })
   | (EventBase & {
+      payload: SessionLoginPayload;
+      type: 'login';
+    })
+  | (EventBase & {
       payload?: never;
-      type: SessionSyncEventType;
+      type: Exclude<SessionSyncEventType, 'login'>;
     });
 
 type CrossTabEventHandler = (event: CrossTabSyncEvent) => void;
@@ -48,7 +76,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function isSyncEvent(value: unknown): value is CrossTabSyncEvent {
   if (!isRecord(value)) return false;
   if (
-    value.version !== PROTOCOL_VERSION ||
+    typeof value.version !== 'number' ||
+    value.version < MIN_SUPPORTED_PROTOCOL_VERSION ||
+    value.version > PROTOCOL_VERSION ||
     typeof value.id !== 'string' ||
     typeof value.sourceId !== 'string' ||
     typeof value.timestamp !== 'number' ||
@@ -61,11 +91,18 @@ function isSyncEvent(value: unknown): value is CrossTabSyncEvent {
   if (value.type === 'preferences') {
     return isRecord(value.payload) && isRecord(value.payload.preferences);
   }
-  return (
-    value.type === 'expired' ||
-    value.type === 'login' ||
-    value.type === 'logout'
-  );
+  if (value.type === 'login') {
+    // login 会改动共享凭据，只接受当前版本，避免旧页面按旧语义误删 token。
+    return (
+      value.version === PROTOCOL_VERSION &&
+      isRecord(value.payload) &&
+      (value.payload.token === null ||
+        typeof value.payload.token === 'string') &&
+      (value.payload.previousToken === null ||
+        typeof value.payload.previousToken === 'string')
+    );
+  }
+  return value.type === 'expired' || value.type === 'logout';
 }
 
 function rememberEvent(id: string): void {
@@ -95,7 +132,8 @@ function writeStorageFallback(event: CrossTabSyncEvent): void {
 function publishEvent(
   event:
     | { payload: { preferences: PreferenceType }; type: 'preferences' }
-    | { type: SessionSyncEventType },
+    | { payload: SessionLoginPayload; type: 'login' }
+    | { type: Exclude<SessionSyncEventType, 'login'> },
 ): CrossTabSyncEvent {
   sourceId ??= createSourceId();
   const envelope = {
@@ -122,9 +160,53 @@ function publishEvent(
   return envelope;
 }
 
-/** 广播会话状态变化；消息只包含事件类型，不传递 token 或用户资料。 */
-export function publishSessionSyncEvent(type: SessionSyncEventType): void {
+/**
+ * 广播会话状态变化。
+ *
+ * login 事件必须携带发送方刚写入的持久化 token，接收方据此判断是否需要清理
+ * 共享存储里的旧凭据；其余事件不传递 token 或用户资料。
+ */
+export function publishSessionSyncEvent(
+  type: 'login',
+  payload: SessionLoginPayload,
+): void;
+export function publishSessionSyncEvent(
+  type: Exclude<SessionSyncEventType, 'login'>,
+): void;
+export function publishSessionSyncEvent(
+  type: SessionSyncEventType,
+  payload?: SessionLoginPayload,
+): void {
+  if (type === 'login') {
+    // 兼容未传 payload 的旧调用方：缺省按「前后都没有持久化 token」处理。
+    publishEvent({
+      payload: payload ?? { token: null, previousToken: null },
+      type,
+    });
+    return;
+  }
   publishEvent({ type });
+}
+
+/**
+ * 判断接收方是否需要删除共享存储里的持久化 token。
+ *
+ * 发送方在广播登录事件之前已经写好新 token，而同源标签页共享同一份 localStorage，
+ * 因此接收方读到的通常就是事件里的新 token；两者相等说明这是新账号刚写入的凭据，
+ * 必须保留（否则「记住登录」会失效）。只有不一致时才说明是旧账号残留，可以清理。
+ */
+export function shouldClearPersistedToken(
+  storedToken: string | null,
+  payload: SessionLoginPayload,
+): boolean {
+  if (storedToken === null) return false;
+  // 与发送方新 token 相同：新账号刚写入的凭据，保留。
+  if (storedToken === payload.token) return false;
+  // 发送方登录前没有持久化 token，说明本地值来自更早的会话，属于残留。
+  if (payload.previousToken === null) return true;
+  // 只有本地值仍是发送方替换掉的那个旧 token 时才清理；若已被其它标签页
+  // 换成第三个 token，贸然删除会误伤后来者的「记住登录」。
+  return storedToken === payload.previousToken;
 }
 
 /** 广播完整偏好快照，确保主题、布局和语言在所有页面保持一致。 */
