@@ -242,7 +242,7 @@ onMounted(loadList);
                 :src="row.avatar"
               />
               <AvatarFallback
-                class="bg-primary/12 text-primary text-xs font-semibold"
+                class="bg-primary/12 text-primary-text text-xs font-semibold"
               >
                 {{ userInitials(row) }}
               </AvatarFallback>

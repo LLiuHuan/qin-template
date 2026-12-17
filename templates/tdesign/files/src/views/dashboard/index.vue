@@ -146,7 +146,7 @@ function goProfile(): void {
       >
         <Statistic :value="item.value">
           <template #prefix>
-            <QinIcon class="text-primary size-4" :icon="item.icon" />
+            <QinIcon class="text-primary-text size-4" :icon="item.icon" />
           </template>
         </Statistic>
         <p class="text-muted-foreground mt-2 block text-xs leading-5">

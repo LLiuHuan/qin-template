@@ -180,7 +180,7 @@ function handleSocialLogin(provider: string): void {
         autocomplete="username"
         name="account"
         :placeholder="$t('auth.accountPlaceholder')"
-        size="large"
+        class="h-11 text-sm"
       >
         <template #prefix>
           <QinIcon class="size-[18px]" icon="lucide:user-round" />
@@ -198,8 +198,8 @@ function handleSocialLogin(provider: string): void {
         autocomplete="current-password"
         name="password"
         :placeholder="$t('auth.passwordPlaceholder')"
-        size="large"
         :type="passwordVisible ? 'text' : 'password'"
+        class="h-11 text-sm"
       >
         <template #prefix>
           <QinIcon class="size-[18px]" icon="lucide:lock-keyhole" />
@@ -235,7 +235,7 @@ function handleSocialLogin(provider: string): void {
         :maxlength="8"
         name="captcha"
         :placeholder="$t('auth.captchaPlaceholder')"
-        size="large"
+        class="h-11 text-sm"
       >
         <template #prefix>
           <QinIcon class="size-[18px]" icon="lucide:shield-check" />

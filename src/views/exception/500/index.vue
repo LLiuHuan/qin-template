@@ -51,10 +51,10 @@ async function backToLogin(): Promise<void> {
   <main class="bg-background-deep grid min-h-screen place-items-center p-6">
     <div class="max-w-md text-center">
       <QinIcon
-        class="text-primary mx-auto mb-5 size-16"
+        class="text-primary-text mx-auto mb-5 size-16"
         icon="lucide:server-crash"
       />
-      <p class="text-primary text-sm font-medium">500</p>
+      <p class="text-primary-text text-sm font-medium">500</p>
       <h1 class="mt-2 text-3xl font-semibold">
         {{ $t('exception.serverErrorTitle') }}
       </h1>

@@ -1,9 +1,9 @@
 /**
  * 颜色对比度工具。
  *
- * 主色由用户自定义，`--primary-foreground` 必须随主色一起切换，否则浅色主色
- * 上的白色文字对比度会低于 2:1。这里只实现 WCAG 2.x 的相对亮度与对比度公式，
- * 保持纯函数，便于 Store 与单元测试复用。
+ * 主色由用户自定义，`--primary-foreground` 必须随主色一起切换：如果始终用白字，
+ * 极浅色主色（如淡黄、淡粉）上的白色前景几乎看不见。这里只实现 WCAG 2.x 的
+ * 相对亮度与对比度公式，保持纯函数，便于 Store 与单元测试复用。
  */
 
 /** 支持 3/4/6/8 位十六进制颜色，与偏好校验的格式保持一致。 */
@@ -15,6 +15,17 @@ const DARK_FOREGROUND = '#111111';
 
 /** 深色主色上使用的白色前景，也是非法颜色的回退值。 */
 const LIGHT_FOREGROUND = '#ffffff';
+
+/**
+ * 白色前景可接受的最低对比度。
+ *
+ * 只按「白 / 深灰谁对比度更高」来选，白字对比度一旦低于约 4.7:1 就会翻成深灰，
+ * 于是橙黄（#f59e0b，2.15:1）、柠檬绿（#10b981，2.54:1）、远峰蓝（#0ea5e9，2.78:1）
+ * 这类中等亮度的品牌色上会顶着近黑图标，观感突兀。实测这类实心主色面用白字是
+ * 常规做法，故把白字底线放到 2:1：白字还能达到 2:1 就优先白（图标/按钮文字）；
+ * 只有淡黄、淡粉这类极浅色（白字 < 2:1，几乎看不清）才退回深灰前景。
+ */
+const WHITE_FOREGROUND_MIN_CONTRAST = 2;
 
 type RgbChannels = [red: number, green: number, blue: number];
 
@@ -76,13 +87,17 @@ function getContrastRatio(
 }
 
 /**
- * 在白色与深灰之间挑选与给定颜色对比度更高的前景色。
+ * 为主色挑选前景色：能看清就优先白，极浅色才退回深灰。
  *
- * 非法颜色回退为白色，保持与现有 `--primary-foreground` 默认值一致；对比度
- * 相同（含非法颜色）时同样沿用白字。
+ * 白色 / 深灰的对比度都按 WCAG 相对亮度计算；白字对比度达到 2:1 时直接用白
+ * （保持品牌色按钮的常规观感），不足 2:1 才在白色与深灰里选对比度更高的那个，
+ * 因此淡黄、淡粉等极浅色会落到深灰。非法颜色回退为白色，保持与
+ * 现有 `--primary-foreground` 默认值一致。
  */
 function pickContrastForeground(color: string): '#ffffff' | '#111111' {
   const lightContrast = getContrastRatio(color, LIGHT_FOREGROUND);
+  if (lightContrast >= WHITE_FOREGROUND_MIN_CONTRAST) return LIGHT_FOREGROUND;
+
   const darkContrast = getContrastRatio(color, DARK_FOREGROUND);
   return darkContrast > lightContrast ? DARK_FOREGROUND : LIGHT_FOREGROUND;
 }

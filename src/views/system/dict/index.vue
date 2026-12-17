@@ -7,7 +7,13 @@ import type {
   DictTypeEditPayload,
   DictTypeNode,
 } from '@/api/core/dict';
-import { notify, QinIcon } from '@/components/core/base';
+import {
+  QinIcon,
+  QinMorphIcon,
+  chevronDownIcon,
+  chevronRightIcon,
+  notify,
+} from '@/components/core/base';
 import { AccessControl } from '@/components/core/base/access-control';
 import {
   DataPanel,
@@ -410,13 +416,9 @@ onMounted(loadTypes);
             type="button"
             @click="toggleType(row.node)"
           >
-            <QinIcon
+            <QinMorphIcon
               class="size-3.5"
-              :icon="
-                expanded[row.node.id]
-                  ? 'lucide:chevron-down'
-                  : 'lucide:chevron-right'
-              "
+              :icon="expanded[row.node.id] ? chevronDownIcon : chevronRightIcon"
             />
           </button>
           <span v-else class="inline-block size-5" />

@@ -246,15 +246,21 @@ function remove(row: Record<string, unknown>): void {
     >
       <!-- 表格功能行左侧的自定义按钮：右侧的刷新/检索/布局/全屏/列设置/设置由 ListPage 渲染。 -->
       <template #toolbar-left>
+        <!--
+          这里的两个按钮是演示原生 button，必须用 important 变体（Tailwind 4 后缀 `!`）：
+          antd 的 dist/reset.css 是未分层 CSS，`button { color: inherit; font-size: inherit;
+          line-height: inherit }` 会压过 Tailwind 分层里的 text-* 工具类，导致主色按钮的
+          文字变成继承色（亮色下近黑）、字号变大。加 `!` 后各 UI 库下表现一致。
+        -->
         <button
-          class="bg-primary text-primary-foreground cursor-pointer rounded-md px-3 py-1.5 text-xs"
+          class="bg-primary text-primary-foreground! cursor-pointer rounded-md px-3 py-1.5 text-xs!"
           type="button"
           @click="lastAction = '新增'"
         >
           新增
         </button>
         <button
-          class="border-border cursor-pointer rounded-md border px-3 py-1.5 text-xs"
+          class="border-border text-foreground! cursor-pointer rounded-md border px-3 py-1.5 text-xs!"
           type="button"
           @click="lastAction = '批量删除'"
         >
@@ -265,7 +271,7 @@ function remove(row: Record<string, unknown>): void {
       <template #cell-name="{ row }">
         <div class="flex items-center gap-2">
           <span
-            class="bg-primary/10 text-primary grid size-6 shrink-0 place-items-center rounded-full text-[11px] font-medium"
+            class="bg-primary/10 text-primary-text grid size-6 shrink-0 place-items-center rounded-full text-[11px] font-medium"
           >
             {{ String(row.name).slice(-1) }}
           </span>
@@ -276,7 +282,7 @@ function remove(row: Record<string, unknown>): void {
       <template #actions="{ row }">
         <div class="flex items-center gap-3">
           <button
-            class="text-primary cursor-pointer text-xs hover:underline"
+            class="text-primary-text cursor-pointer text-xs hover:underline"
             type="button"
             @click.stop="edit(row)"
           >

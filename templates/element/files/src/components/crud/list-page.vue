@@ -45,7 +45,16 @@ import {
 } from 'element-plus';
 import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
 
-import { QinIcon } from '@/components/core/base';
+import {
+  QinIcon,
+  QinMorphIcon,
+  chevronDownIcon,
+  chevronUpIcon,
+  maximizeIcon,
+  minimizeIcon,
+  sortMorphIcon,
+} from '@/components/core/base';
+import type { SortMorphState } from '@/components/core/base';
 import { useColumnDrag, useListSchema } from '@/components/core/data-view';
 import type {
   ListColumn,
@@ -482,17 +491,31 @@ function statusColor(column: ListColumn, row: Row): string {
   return 'var(--el-text-color-placeholder)';
 }
 
-function sortIcon(prop: string): string {
-  const current = sort.value;
-  if (!current || current.prop !== prop) return 'lucide:chevrons-up-down';
-  return current.order === 'asc' ? 'lucide:arrow-up' : 'lucide:arrow-down';
-}
-
 /** 供 e2e / 无障碍断言用的三态标记：none / asc / desc。 */
-function sortState(prop: string): 'asc' | 'desc' | 'none' {
+function sortState(prop: string): SortMorphState {
   const current = sort.value;
   if (!current || current.prop !== prop) return 'none';
   return current.order;
+}
+
+function sortActive(prop: string): boolean {
+  return sort.value?.prop === prop;
+}
+
+/** 整个表头单元格（label 或排序图标）点击都切换排序；筛选按钮用 @click.stop 挡住。 */
+function handleHeaderClick(column: ListColumn): void {
+  if (!column.sortable) return;
+  toggleSort(column.prop);
+}
+
+/**
+ * 键盘 Enter / Space 与点击等价，但只响应表头容器本身：
+ * 焦点在筛选按钮上时，回车/空格应当只操作筛选，不能顺带把排序也切了。
+ */
+function handleHeaderKeydown(event: KeyboardEvent, column: ListColumn): void {
+  if (!column.sortable || event.target !== event.currentTarget) return;
+  event.preventDefault();
+  toggleSort(column.prop);
 }
 
 function filterActive(prop: string): boolean {
@@ -530,9 +553,10 @@ function cellClassName({
   rowIndex: number;
 }): string {
   const classes = [DENSITY_CELL_CLASS[density.value]];
-  if (!border.value) return classes.join(' ');
-  // 只画内部线：右边线留给「不是最后一列」的单元格，下边线留给「不是最后一行」的。
-  // 不加 top / left —— 表格外面那层 ElCard 已经有边框，再画就重叠成双线。
+  // 1px 的 right + bottom 常驻，开关「边框」只切颜色（见 <style> 里的说明）：
+  // 按开关切 border-width 会让单元格盒子在 1px / 0 之间变，行高列宽跟着抖。
+  // 末列右边 / 末行下边只保留 transparent 的 1px，外圈交给 .crud-table 的伪元素，
+  // 这样最外圈和内部线首尾相接，既不会缺一圈，也不会在边缘叠成 2px。
   if (columnIndex < totalColumnCount.value - 1)
     classes.push('crud-border-right');
   if (rowIndex < rows.value.length - 1) classes.push('crud-border-bottom');
@@ -542,12 +566,12 @@ function cellClassName({
 /**
  * 表头单元格的类名：只需要判断右边线（最后一列不画）。
  *
- * 表头的下边线常驻，用来分隔表头与表体——它不在「边框」开关的语义里，
- * 关掉边框后 body 的横竖线全部消失，表头这根线仍然保留（与 shadcn 版一致）。
+ * 表头的下边线同样常驻 1px（开关只切颜色），用来分隔表头与表体；
+ * 关掉边框后它与 body 的线一起变成 transparent，整张表看不到任何线。
  */
 function headerCellClassName({ columnIndex }: { columnIndex: number }): string {
   const classes = [DENSITY_CELL_CLASS[density.value]];
-  if (border.value && columnIndex < totalColumnCount.value - 1) {
+  if (columnIndex < totalColumnCount.value - 1) {
     classes.push('crud-border-right');
   }
   return classes.join(' ');
@@ -730,9 +754,9 @@ function toolbarLabel(action: ListToolbarAction): string {
               native-type="button"
               @click="toggleExpanded"
             >
-              <QinIcon
+              <QinMorphIcon
                 class="size-4"
-                :icon="expanded ? 'lucide:chevron-up' : 'lucide:chevron-down'"
+                :icon="expanded ? chevronUpIcon : chevronDownIcon"
               />
               {{ expanded ? collapseLabel : expandLabel }}
             </ElButton>
@@ -763,7 +787,7 @@ function toolbarLabel(action: ListToolbarAction): string {
           <slot name="toolbar-left" />
         </div>
 
-        <div class="flex items-center gap-1">
+        <div class="crud-toolbar-actions flex items-center gap-1">
           <template v-for="action in toolbarActions" :key="action">
             <ElButton
               v-if="action === 'refresh'"
@@ -832,9 +856,9 @@ function toolbarLabel(action: ListToolbarAction): string {
               text
               @click="toggleFullscreen"
             >
-              <QinIcon
+              <QinMorphIcon
                 class="size-4"
-                :icon="fullscreen ? 'lucide:minimize' : 'lucide:maximize'"
+                :icon="fullscreen ? minimizeIcon : maximizeIcon"
               />
             </ElButton>
 
@@ -987,7 +1011,7 @@ function toolbarLabel(action: ListToolbarAction): string {
                 </ElButton>
               </template>
 
-              <div class="crud-popover-panel space-y-2.5">
+              <div class="crud-popover-panel">
                 <label class="flex items-center justify-between gap-3 text-sm">
                   {{ $t('common.zebra') }}
                   <ElSwitch
@@ -1028,7 +1052,11 @@ function toolbarLabel(action: ListToolbarAction): string {
         :row-class-name="rowClassName"
         :row-key="rowKey"
         :stripe="zebra"
-        :class="['crud-table', headerBackground ? 'crud-table--header-bg' : '']"
+        :class="[
+          'crud-table',
+          border ? 'crud-table--bordered' : '',
+          headerBackground ? 'crud-table--header-bg' : '',
+        ]"
         @row-click="handleRowClick"
         @selection-change="handleSelectionChange"
       >
@@ -1071,85 +1099,112 @@ function toolbarLabel(action: ListToolbarAction): string {
           <!--
             表头不走 el-table 自带的 sortable：它的排序只在当前页做本地排序，
             而且自带 caret 无法复用契约里的三态（asc → desc → 无）。
-            这里用 #header 插槽自己渲染按钮，点击调 toggleSort(prop) 交给逻辑层
-            重新取数；图标三态由 sortIcon 决定。筛选按钮同理放在表头里，用受控
-            el-popover 打开，多选勾完立即 setFilter。
+            这里用 #header 插槽自己渲染表头内容，点击整个单元格调 toggleSort(prop)
+            交给逻辑层重新取数；排序图标用 QinMorphIcon 做三态形变（none / asc / desc），
+            筛选按钮同理放在图标组里，用受控 el-popover 打开，多选勾完立即 setFilter。
           -->
           <template #header>
-            <div class="crud-th" :class="alignClass(column)">
-              <button
-                v-if="column.sortable"
-                :data-sort="sortState(column.prop)"
-                type="button"
-                class="crud-sort-btn"
-                @click="toggleSort(column.prop)"
-              >
-                <span class="truncate">{{ column.label }}</span>
-                <QinIcon
-                  class="size-3.5 opacity-60"
-                  :icon="sortIcon(column.prop)"
-                />
-              </button>
-              <template v-else>{{ column.label }}</template>
+            <!--
+              整个表头单元格可点击切换排序（label 与排序图标都在容器内）：
+              左侧 label 可截断、吃掉剩余宽度，右侧图标组里筛选在前、排序图标固定最右。
+              筛选按钮的 @click.stop 阻止冒泡，点它只开筛选浮层、不会误触排序。
+            -->
+            <div
+              class="crud-th"
+              :class="[
+                alignClass(column),
+                column.sortable ? 'crud-th--sortable' : '',
+              ]"
+              :data-sort="column.sortable ? sortState(column.prop) : undefined"
+              :tabindex="column.sortable ? 0 : undefined"
+              @click="handleHeaderClick(column)"
+              @keydown.enter="handleHeaderKeydown($event, column)"
+              @keydown.space="handleHeaderKeydown($event, column)"
+            >
+              <span class="crud-th-label">{{ column.label }}</span>
 
-              <ElPopover
-                v-if="column.filterable"
-                :persistent="false"
-                :visible="isPopoverOpen(`filter:${column.prop}`)"
-                placement="bottom-start"
-                trigger="click"
-                :width="220"
+              <span
+                v-if="column.filterable || column.sortable"
+                class="crud-th-icons"
               >
-                <template #reference>
-                  <ElButton
-                    :aria-label="`${column.label}${$t('common.filter')}`"
-                    :class="[
-                      'crud-th-filter crud-popover-trigger',
-                      filterActive(column.prop) ? 'is-active' : '',
-                    ]"
-                    :title="$t('common.filter')"
-                    circle
-                    size="small"
-                    text
-                    @click="togglePopover(`filter:${column.prop}`)"
-                  >
-                    <QinIcon class="size-3.5" icon="lucide:filter" />
-                  </ElButton>
-                </template>
-
-                <div class="crud-popover-panel" data-slot="filter-panel">
-                  <p class="crud-popover-hint">
-                    {{ column.label }}
-                  </p>
-                  <ElCheckboxGroup
-                    class="crud-filter-group"
-                    :model-value="filterValues(column.prop)"
-                    @update:model-value="
-                      (values) =>
-                        applyFilter(column.prop, column.options, values)
-                    "
-                  >
-                    <ElCheckbox
-                      v-for="option in column.options ?? []"
-                      :key="String(option.value)"
-                      :disabled="option.disabled"
-                      :value="String(option.value)"
-                    >
-                      {{ option.label }}
-                    </ElCheckbox>
-                  </ElCheckboxGroup>
-                  <div class="crud-popover-footer">
+                <ElPopover
+                  v-if="column.filterable"
+                  :persistent="false"
+                  :visible="isPopoverOpen(`filter:${column.prop}`)"
+                  placement="bottom-start"
+                  trigger="click"
+                  :width="220"
+                >
+                  <template #reference>
                     <ElButton
-                      link
-                      native-type="button"
-                      type="primary"
-                      @click="clearFilters(column.prop)"
+                      :aria-label="`${column.label}${$t('common.filter')}`"
+                      :class="[
+                        'crud-th-filter crud-popover-trigger',
+                        filterActive(column.prop) ? 'is-active' : '',
+                      ]"
+                      :title="$t('common.filter')"
+                      circle
+                      size="small"
+                      text
+                      @click.stop="togglePopover(`filter:${column.prop}`)"
                     >
-                      {{ $t('common.clearFilter') }}
+                      <QinIcon
+                        class="size-3.5"
+                        :class="
+                          filterActive(column.prop)
+                            ? 'text-primary-text'
+                            : 'text-muted-foreground'
+                        "
+                        icon="lucide:filter"
+                      />
                     </ElButton>
+                  </template>
+
+                  <div class="crud-popover-panel" data-slot="filter-panel">
+                    <p class="crud-popover-hint">
+                      {{ column.label }}
+                    </p>
+                    <ElCheckboxGroup
+                      class="crud-filter-group"
+                      :model-value="filterValues(column.prop)"
+                      @update:model-value="
+                        (values) =>
+                          applyFilter(column.prop, column.options, values)
+                      "
+                    >
+                      <ElCheckbox
+                        v-for="option in column.options ?? []"
+                        :key="String(option.value)"
+                        :disabled="option.disabled"
+                        :value="String(option.value)"
+                      >
+                        {{ option.label }}
+                      </ElCheckbox>
+                    </ElCheckboxGroup>
+                    <div class="crud-popover-footer">
+                      <ElButton
+                        link
+                        native-type="button"
+                        type="primary"
+                        @click="clearFilters(column.prop)"
+                      >
+                        {{ $t('common.clearFilter') }}
+                      </ElButton>
+                    </div>
                   </div>
-                </div>
-              </ElPopover>
+                </ElPopover>
+
+                <QinMorphIcon
+                  v-if="column.sortable"
+                  class="size-3.5"
+                  :class="
+                    sortActive(column.prop)
+                      ? 'text-primary-text'
+                      : 'text-muted-foreground'
+                  "
+                  :icon="sortMorphIcon(sortState(column.prop))"
+                />
+              </span>
             </div>
           </template>
 
@@ -1272,35 +1327,70 @@ function toolbarLabel(action: ListToolbarAction): string {
 }
 
 /*
-  自定义内边框（「设置 → 边框」开关）。
+  自定义边框（「设置 → 边框」开关）。
   el-table 默认给每一格画一条下边线，`.el-table__inner-wrapper::before` 还会在表格
-  底部补一条 1px 线；两者叠在外层 ElCard 的边框上就成了「多出来的线」。这里先全部
-  清零，再只给需要的位置补线：
-  - body 单元格：只加右边 + 下边（最后一列 / 最后一行由 cellClassName 排除）；
-  - 表头单元格：只加右边，下边常驻作为表头与表体的分隔；
-  - 不加 top / left，表格四边交给外层 ElCard。
+  底部补一条 1px 线；这里先全部归零，再按下面的规则重画。
+
+  关键：1px 的 right + bottom 在所有单元格上「常驻」，开关只切颜色 ——
+  关闭时 transparent、开启时 var(--el-table-border-color)。按开关切 border-width
+  的话，单元格盒子会在 1px / 0 之间变，行高列宽跟着抖 1px。
+  - 表头单元格：right + bottom 常驻，下边线兼作表头 / 表体的分隔；
+  - body 单元格：right + bottom 常驻；
+  - 末列右边 / 末行下边恒为 transparent（宽度仍保留），最外圈由 .crud-table 的
+    伪元素负责，所以边缘不会叠成 2px；
+  - 外圈：.crud-table 的伪元素常驻 1px 边框，关闭时 transparent、开启时灰色。
+    不能给 `.el-table` 加真 border：它是 border-box，多出 2px 会把 inner-wrapper
+    挤窄，列宽与固定列偏移都会跟着抖；伪元素绝对定位，不参与布局。
 */
 :deep(.crud-table .el-table__inner-wrapper::before) {
   content: none;
 }
 
 :deep(.crud-table .el-table__header th.el-table__cell) {
-  border-right: 0;
-  border-bottom: 1px solid var(--el-table-border-color);
+  border-right: 1px solid transparent;
+  border-bottom: 1px solid transparent;
 }
 
 :deep(.crud-table .el-table__body td.el-table__cell) {
-  border-right: 0;
-  border-bottom: 0;
+  border-right: 1px solid transparent;
+  border-bottom: 1px solid transparent;
 }
 
-:deep(.crud-table .el-table__header th.el-table__cell.crud-border-right),
-:deep(.crud-table .el-table__body td.el-table__cell.crud-border-right) {
-  border-right: 1px solid var(--el-table-border-color);
+/* 开启边框：内部线切灰；末列 / 末行不带类名，保持 transparent 把位置让给外圈。 */
+:deep(.crud-table--bordered .el-table__header th.el-table__cell) {
+  border-bottom-color: var(--el-table-border-color);
 }
 
-:deep(.crud-table .el-table__body td.el-table__cell.crud-border-bottom) {
-  border-bottom: 1px solid var(--el-table-border-color);
+:deep(
+  .crud-table--bordered .el-table__header th.el-table__cell.crud-border-right
+),
+:deep(
+  .crud-table--bordered .el-table__body td.el-table__cell.crud-border-right
+) {
+  border-right-color: var(--el-table-border-color);
+}
+
+:deep(
+  .crud-table--bordered .el-table__body td.el-table__cell.crud-border-bottom
+) {
+  border-bottom-color: var(--el-table-border-color);
+}
+
+/*
+  外圈这一圈：末列右边 / 末行下边是 transparent 的 1px，外圈正好接在内部线的
+  末端，四角各是一条 1px 的角，不会出现双线；关掉「边框」时只剩 transparent。
+*/
+:deep(.crud-table::after) {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  border: 1px solid transparent;
+  pointer-events: none;
+}
+
+:deep(.crud-table--bordered::after) {
+  border-color: var(--el-table-border-color);
 }
 
 /*
@@ -1335,6 +1425,18 @@ function toolbarLabel(action: ListToolbarAction): string {
   background-color: var(--el-fill-color-light);
 }
 
+/*
+  功能行右侧的图标按钮组：间距只由容器的 gap 控制，统一 4px（= 与 shadcn 版
+  的 `gap-1` 实测一致）。
+  坑：element-plus 给 `.el-button + .el-button` 加了 `margin-left: 12px`，而这一组
+  里的「布局 / 列设置 / 设置」外面各自套了一层 dropdown / popover，相邻选择器时中
+  时不中，实测间距是 16 / 4 / 4 / 16 / 16，看着就像「按钮忽远忽近」。这里把组内所有
+  按钮的 margin 清零（弹层内容 teleport 到 body，不会被这条规则波及）。
+*/
+.crud-toolbar-actions :deep(.el-button) {
+  margin-left: 0;
+}
+
 /* 工具栏的纯图标按钮：只有图标，不给文字留宽度。 */
 .crud-toolbar-btn {
   padding: 6px;
@@ -1356,6 +1458,18 @@ function toolbarLabel(action: ListToolbarAction): string {
   min-width: 0;
 }
 
+/* 整格可点：键盘焦点给一个可见轮廓，鼠标 hover 交给颜色变化。 */
+.crud-th--sortable {
+  cursor: pointer;
+  user-select: none;
+}
+
+.crud-th--sortable:focus-visible {
+  border-radius: 2px;
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: 2px;
+}
+
 .crud-th--center {
   justify-content: center;
 }
@@ -1364,27 +1478,41 @@ function toolbarLabel(action: ListToolbarAction): string {
   justify-content: flex-end;
 }
 
-.crud-sort-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
+/*
+  label 吃掉剩余宽度并允许截断，图标组固定贴右：
+  shadcn 版里图标组也是 `shrink-0` 贴单元格最右（排序图标是最后一个元素）。
+  列对齐作用在 label 文本上；th 自身的 is-center / is-right 也会继承下来。
+*/
+.crud-th-label {
+  flex: 1 1 0%;
   min-width: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.crud-sort-btn:hover,
-.crud-sort-btn[data-sort='asc'],
-.crud-sort-btn[data-sort='desc'] {
-  color: var(--el-color-primary);
+.crud-th--center .crud-th-label {
+  text-align: center;
+}
+
+.crud-th--right .crud-th-label {
+  text-align: right;
+}
+
+.crud-th-icons {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
 }
 
 .crud-th-filter {
   flex: none;
+}
+
+/* 未激活沿用 muted 文字色；图标自身也带同名工具类，这里兜住 el-button 的默认色。 */
+.crud-th-filter:not(.is-active) {
+  color: var(--muted-foreground);
 }
 
 .crud-th-filter.is-active {

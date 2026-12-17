@@ -33,6 +33,8 @@ describe('设计 token 读取', () => {
     const tokens = readDesignTokens();
     expect(tokens.primary).toMatch(/^#[\da-f]{6}$/iu);
     expect(tokens.danger).toMatch(/^#[\da-f]{6}$/iu);
+    // 实心主色面的前景色兜底与 --primary-foreground 默认值一致。
+    expect(tokens.primaryForeground).toBe('#ffffff');
   });
 });
 

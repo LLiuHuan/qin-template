@@ -59,7 +59,7 @@ const identity = computed(
       <Avatar class="size-full">
         <AvatarImage v-if="avatar" :alt="name" :src="avatar" />
         <AvatarFallback
-          class="bg-primary/12 text-primary text-xs font-semibold"
+          class="bg-primary/12 text-primary-text text-xs font-semibold"
         >
           {{ fallback }}
         </AvatarFallback>
@@ -76,7 +76,7 @@ const identity = computed(
         <Avatar class="mr-3 size-10">
           <AvatarImage v-if="avatar" :alt="name" :src="avatar" />
           <AvatarFallback
-            class="bg-primary/12 text-primary text-sm font-semibold"
+            class="bg-primary/12 text-primary-text text-sm font-semibold"
           >
             {{ fallback }}
           </AvatarFallback>

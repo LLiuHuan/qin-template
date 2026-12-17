@@ -22,7 +22,12 @@
 import { ElButton, ElCard } from 'element-plus';
 import { computed, ref, useId } from 'vue';
 
-import { QinIcon } from '@/components/core/base';
+import {
+  QinIcon,
+  QinMorphIcon,
+  chevronDownIcon,
+  chevronUpIcon,
+} from '@/components/core/base';
 import { $t } from '@/locales';
 
 defineOptions({ name: 'ElQueryPanel' });
@@ -108,9 +113,9 @@ function toggleCollapsed(): void {
           native-type="button"
           @click="toggleCollapsed"
         >
-          <QinIcon
+          <QinMorphIcon
             class="size-4"
-            :icon="isCollapsed ? 'lucide:chevron-down' : 'lucide:chevron-up'"
+            :icon="isCollapsed ? chevronDownIcon : chevronUpIcon"
           />
         </ElButton>
       </div>

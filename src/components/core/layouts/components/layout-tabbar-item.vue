@@ -27,17 +27,17 @@ const itemClass = computed(() => {
 
   const styles = {
     brisk: props.active
-      ? 'bg-primary/10 text-primary after:scale-x-100'
-      : 'text-tabbar-muted-foreground hover:bg-tabbar-accent/70 hover:text-primary hover:after:scale-x-100',
+      ? 'bg-primary/10 text-primary-text after:scale-x-100'
+      : 'text-tabbar-muted-foreground hover:bg-tabbar-accent/70 hover:text-primary-text hover:after:scale-x-100',
     card: props.active
-      ? 'border-tabbar-border bg-background text-primary'
-      : 'border-tabbar-border bg-background text-tabbar-muted-foreground hover:bg-tabbar-accent hover:text-primary',
+      ? 'border-tabbar-border bg-background text-primary-text'
+      : 'border-tabbar-border bg-background text-tabbar-muted-foreground hover:bg-tabbar-accent hover:text-primary-text',
     chrome: props.active
-      ? 'bg-primary/10 text-primary shadow-[0_1px_0_0_var(--tabbar)]'
-      : 'text-tabbar-muted-foreground hover:bg-tabbar-accent/80 hover:text-primary',
+      ? 'bg-primary/10 text-primary-text shadow-[0_1px_0_0_var(--tabbar)]'
+      : 'text-tabbar-muted-foreground hover:bg-tabbar-accent/80 hover:text-primary-text',
     plain: props.active
-      ? 'bg-primary/8 text-primary'
-      : 'text-tabbar-muted-foreground hover:bg-tabbar-accent/70 hover:text-primary',
+      ? 'bg-primary/8 text-primary-text'
+      : 'text-tabbar-muted-foreground hover:bg-tabbar-accent/70 hover:text-primary-text',
   };
 
   const shape = {

@@ -9,7 +9,13 @@ import type {
   SubjectPermission,
   SubjectType,
 } from '@/api/core/permission';
-import { notify, QinIcon } from '@/components/core/base';
+import {
+  QinIcon,
+  QinMorphIcon,
+  chevronDownIcon,
+  chevronRightIcon,
+  notify,
+} from '@/components/core/base';
 import { AccessControl } from '@/components/core/base/access-control';
 import { DataPanel, DataTable, StatusBadge } from '@/components/core/data-view';
 import {
@@ -565,12 +571,10 @@ onMounted(async () => {
               type="button"
               @click="toggleRow(row.node)"
             >
-              <QinIcon
+              <QinMorphIcon
                 class="size-4"
                 :icon="
-                  expanded[row.node.id]
-                    ? 'lucide:chevron-down'
-                    : 'lucide:chevron-right'
+                  expanded[row.node.id] ? chevronDownIcon : chevronRightIcon
                 "
               />
             </button>

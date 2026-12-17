@@ -172,7 +172,7 @@ useEventListener(document, 'visibilitychange', handleVisibilityChange);
     >
       <DialogHeader>
         <div
-          class="bg-primary/10 text-primary mb-1 flex size-10 items-center justify-center rounded-xl"
+          class="bg-primary/10 text-primary-text mb-1 flex size-10 items-center justify-center rounded-xl"
         >
           <QinIcon class="size-5" icon="lucide:refresh-cw" />
         </div>

@@ -52,14 +52,14 @@ const unreadCount = computed(
           {{ $t('notification.title') }}
           <span
             v-if="unreadCount"
-            class="bg-primary/10 text-primary rounded-full px-1.5 py-0.5 text-[10px]"
+            class="bg-primary/10 text-primary-text rounded-full px-1.5 py-0.5 text-[10px]"
           >
             {{ unreadCount }}
           </span>
         </div>
         <Button
           v-if="unreadCount"
-          class="text-muted-foreground hover:text-primary h-7 px-2 text-xs"
+          class="text-muted-foreground hover:text-primary-text h-7 px-2 text-xs"
           size="sm"
           type="button"
           variant="ghost"
@@ -91,7 +91,7 @@ const unreadCount = computed(
           @click="emit('select', notification)"
         >
           <span
-            class="bg-primary/10 text-primary mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg"
+            class="bg-primary/10 text-primary-text mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg"
           >
             <QinIcon
               class="size-4"

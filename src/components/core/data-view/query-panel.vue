@@ -1,7 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, useId } from 'vue';
 
-import { QinIcon } from '@/components/core/base';
+import {
+  QinIcon,
+  QinMorphIcon,
+  chevronDownIcon,
+  chevronUpIcon,
+} from '@/components/core/base';
 import { Button } from '@/components/ui/button';
 import { $t } from '@/locales';
 
@@ -113,9 +118,9 @@ function toggleCollapsed(): void {
         variant="ghost"
         @click="toggleCollapsed"
       >
-        <QinIcon
+        <QinMorphIcon
           class="size-4"
-          :icon="isCollapsed ? 'lucide:chevron-down' : 'lucide:chevron-up'"
+          :icon="isCollapsed ? chevronDownIcon : chevronUpIcon"
         />
       </Button>
     </header>

@@ -167,7 +167,7 @@ export default {
     dropdown: {
       title: '下拉菜单 Dropdown',
       description:
-        '用 menu prop 传 items 数组声明菜单项（antdv-next 没有 #overlay 插槽），点击结果从组件的 @menu-click 拿到 key。',
+        "用 menu prop 传 items 数组声明菜单项（antdv-next 没有 #overlay 插槽），点击结果从组件的 {'@'}menu-click 拿到 key。",
       trigger: '更多操作',
       profile: '个人中心',
       settings: '系统设置',

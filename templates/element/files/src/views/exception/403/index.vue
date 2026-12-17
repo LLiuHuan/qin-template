@@ -9,7 +9,7 @@ const router = useRouter();
   <main class="bg-background-deep grid min-h-screen place-items-center p-6">
     <ElResult class="max-w-md" icon="warning">
       <template #title>
-        <p class="text-primary text-sm font-medium">403</p>
+        <p class="text-primary-text text-sm font-medium">403</p>
         <h1 class="mt-2 text-3xl font-semibold">
           {{ $t('exception.forbiddenTitle') }}
         </h1>

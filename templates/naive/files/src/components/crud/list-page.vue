@@ -77,7 +77,16 @@ import {
 } from 'vue';
 import type { HTMLAttributes, VNodeChild } from 'vue';
 
-import { QinIcon } from '@/components/core/base';
+import {
+  QinIcon,
+  QinMorphIcon,
+  chevronDownIcon,
+  chevronUpIcon,
+  maximizeIcon,
+  minimizeIcon,
+  sortMorphIcon,
+} from '@/components/core/base';
+import type { SortMorphState } from '@/components/core/base';
 import { useColumnDrag, useListSchema } from '@/components/core/data-view';
 import type {
   ListColumn,
@@ -544,21 +553,16 @@ function renderCell(
 
 /* ---------------------------------------------------------------- 排序 */
 
-function sortOrderName(prop: string): 'asc' | 'desc' | 'none' {
+/** 表头三态取自逻辑层的 sort：升 / 降 / 未排序。 */
+function sortState(prop: string): SortMorphState {
   const current = sort.value;
   if (!current || current.prop !== prop) return 'none';
-  return current.order;
+  return current.order === 'asc' ? 'asc' : 'desc';
 }
-
-const SORT_ICON: Record<'asc' | 'desc' | 'none', string> = {
-  asc: 'lucide:arrow-up',
-  desc: 'lucide:arrow-down',
-  none: 'lucide:chevrons-up-down',
-};
 
 /** 受控 sortOrder：naive 只认 'ascend' | 'descend' | false 三种值。 */
 function sortOrderOf(prop: string): DataTableSortOrder {
-  const order = sortOrderName(prop);
+  const order = sortState(prop);
   if (order === 'asc') return 'ascend';
   if (order === 'desc') return 'descend';
   return false;
@@ -708,7 +712,6 @@ function renderFilterTrigger(column: ListColumn): VNodeChild {
           NButton,
           {
             'aria-label': $t('common.filter'),
-            class: active ? 'text-primary' : '',
             onClick: (event: MouseEvent) => {
               event.stopPropagation();
               setPopoverOpen(key, !isPopoverOpen(key));
@@ -719,43 +722,62 @@ function renderFilterTrigger(column: ListColumn): VNodeChild {
           },
           {
             icon: () =>
-              h(QinIcon, { class: 'size-3.5', icon: 'lucide:filter' }),
+              h(QinIcon, {
+                class: [
+                  'size-3.5',
+                  active ? 'text-primary-text' : 'text-muted-foreground',
+                ],
+                icon: 'lucide:filter',
+              }),
           },
         ),
     },
   );
 }
 
-/** 表头：文案 + 三态排序图标 + 筛选入口（都用 h() 拼，表头是 render 出来的）。 */
+/**
+ * 表头：左侧 label（截断占满剩余宽度）+ 右侧图标组（筛选在前、排序在最右）。
+ * 两者都用 h() 拼，表头是列配置里的渲染函数；图标统一走 QinIcon / QinMorphIcon。
+ */
 function renderHeader(column: ListColumn): VNodeChild {
-  const order = sortOrderName(column.prop);
+  const state = sortState(column.prop);
   const align = cellAlign(column);
+  const showIcons = Boolean(column.filterable || column.sortable);
 
   return h(
     'div',
     {
-      class: [
-        'list-page-th inline-flex items-center gap-1',
-        align === 'right' ? 'justify-end' : '',
-        align === 'center' ? 'justify-center' : '',
-      ],
-      'data-sort-order': column.sortable ? order : undefined,
+      class: 'list-page-th flex w-full min-w-0 items-center gap-1',
+      'data-sort-order': column.sortable ? state : undefined,
     },
     [
-      h('span', column.label),
-      column.sortable
-        ? h(
-            'span',
-            {
-              class: [
-                `list-page-sort text-muted-foreground`,
-                order !== 'none' ? 'text-primary' : '',
-              ],
-            },
-            [h(QinIcon, { class: 'size-3.5', icon: SORT_ICON[order] })],
-          )
+      h(
+        'span',
+        {
+          class: [
+            'list-page-th-label min-w-0 flex-1 truncate',
+            align === 'right' ? 'text-right' : '',
+            align === 'center' ? 'text-center' : '',
+          ],
+        },
+        column.label,
+      ),
+      showIcons
+        ? h('span', { class: 'inline-flex shrink-0 items-center gap-0.5' }, [
+            renderFilterTrigger(column),
+            column.sortable
+              ? h(QinMorphIcon, {
+                  class: [
+                    'size-3.5',
+                    state !== 'none'
+                      ? 'text-primary-text'
+                      : 'text-muted-foreground',
+                  ],
+                  icon: sortMorphIcon(state),
+                })
+              : null,
+          ])
         : null,
-      renderFilterTrigger(column),
     ],
   );
 }
@@ -791,6 +813,9 @@ const tableColumns = computed<DataTableColumns<Row>>(() => {
       key: column.prop,
       minWidth: column.minWidth,
       render: (row, position) => renderCell(column, row, position),
+      // 表头排序图标只用自绘的 QinMorphIcon 三态（和 shadcn 版同观感）：naive 自带的
+      // sorter 图标在这里返回 null，DOM 里不留第二套 svg；整格点击仍由 sorter: true 提供。
+      renderSorterIcon: sortable ? () => null : undefined,
       // sorter: true 时 naive 不做本地排序（getSortFunction 返回 false），只发事件；
       // sortOrder 受控，图标状态直接反映 schema 里的 sort。
       sortOrder: sortable ? sortOrderOf(column.prop) : undefined,
@@ -969,7 +994,7 @@ function submitJump(): void {
     class="space-y-4"
     :class="[
       `list-page-density-${density}`,
-      headerBackground ? '' : 'list-page-flat-header',
+      headerBackground ? 'list-page-header-bg' : 'list-page-flat-header',
       border ? 'list-page-bordered' : 'list-page-plain',
       fullscreen ? 'bg-background fixed inset-0 z-50 overflow-auto p-4' : '',
     ]"
@@ -1129,8 +1154,9 @@ function submitJump(): void {
               @click="toggleExpanded"
             >
               <template #icon>
-                <QinIcon
-                  :icon="expanded ? 'lucide:chevron-up' : 'lucide:chevron-down'"
+                <QinMorphIcon
+                  class="size-4"
+                  :icon="expanded ? chevronUpIcon : chevronDownIcon"
                 />
               </template>
               {{ expanded ? collapseLabel : expandLabel }}
@@ -1203,7 +1229,7 @@ function submitJump(): void {
                 <span>{{ option.label }}</span>
                 <QinIcon
                   v-if="density === option.value"
-                  class="text-primary size-3.5"
+                  class="text-primary-text size-3.5"
                   icon="lucide:check"
                 />
               </button>
@@ -1218,8 +1244,9 @@ function submitJump(): void {
             @click="toggleFullscreen"
           >
             <template #icon>
-              <QinIcon
-                :icon="fullscreen ? 'lucide:minimize' : 'lucide:maximize'"
+              <QinMorphIcon
+                class="size-4"
+                :icon="fullscreen ? minimizeIcon : maximizeIcon"
               />
             </template>
           </NButton>
@@ -1397,17 +1424,21 @@ function submitJump(): void {
       </div>
     </NAlert>
 
-    <!-- 表格 + 分页：naive 的表格没有外框，用边框容器包一层；分页条贴在同一条底边上 -->
+    <!--
+      表格 + 分页：naive 的表格没有外框，用边框容器包一层；分页条贴在同一条底边上。
+      外圈这 1px 常驻（宽度不参与开关，切一次不会挤出 1px 抖动），开关只切颜色。
+    -->
     <div
       :aria-label="$t('common.tableRegion')"
-      class="border-border overflow-hidden rounded-lg border"
+      class="overflow-hidden rounded-lg border"
+      :class="border ? 'border-border' : 'border-transparent'"
       role="region"
     >
       <!--
-        边框只画内部线：不用 bordered（它给 wrapper 加一圈外框，会和卡片边框叠成 2px），
-        外框交给外层容器。开着时靠 single-line=false 让 naive 自己画 right/bottom，
-        末列（th--last / td--last-col）与末行（td--last-row）它已经归零；
-        关掉时 naive 仍留 1px border-bottom，由 .list-page-plain 统一清掉。
+        边框只画内部线：不用 bordered（它给 wrapper 加一圈外框，会和容器边框叠成 2px），
+        外框交给外层容器。single-line 恒为 false —— naive 始终给 th/td 保留 1px 的
+        right/bottom（末列 th--last / td--last-col、末行 td--last-row 它自己归零），
+        「设置 → 边框」只切 border-color（关掉 = transparent），列宽行高全程不动。
       -->
       <NDataTable
         :bordered="false"
@@ -1419,7 +1450,7 @@ function submitJump(): void {
         :pagination="false"
         :row-key="rowKeyOf"
         :row-props="rowPropsOf"
-        :single-line="!border"
+        :single-line="false"
         :size="tableSize"
         :striped="zebra"
         @update:checked-row-keys="handleCheckedRowKeys"
@@ -1438,8 +1469,11 @@ function submitJump(): void {
         所以关掉 show-quick-jumper 自己渲染；顺序仍由 paginationItems 决定。
       -->
       <div
-        class="border-border list-page-pagination flex flex-wrap items-center gap-3 border-t p-3"
-        :class="paginationJustify"
+        class="list-page-pagination flex flex-wrap items-center gap-3 border-t p-3"
+        :class="[
+          border ? 'border-border' : 'border-transparent',
+          paginationJustify,
+        ]"
         data-slot="pagination"
       >
         <span
@@ -1507,24 +1541,63 @@ function submitJump(): void {
   padding-bottom: 18px !important;
 }
 
-/* 表头背景关闭：naive 的 thColor 是主题变量，scoped 覆盖成透明最稳（深浅主题都生效）。 */
+/*
+  排序图标：表头只用自绘的 QinMorphIcon 三态（列上的 renderSorterIcon 已返回 null），
+  但 naive 仍会渲染一个空的 sorter 容器；把它隐藏掉，避免留下第二套图标占位。
+  sortable th 默认给原生 sorter 预留了 36px 右内边距，这里收回到普通单元格的
+  内边距，让最右的排序图标贴齐单元格内容右缘、和表体数据列对齐。
+*/
+:deep(.n-data-table .n-data-table-sorter) {
+  display: none !important;
+}
+
+:deep(.n-data-table .n-data-table-th--sortable) {
+  padding-right: var(--n-th-padding) !important;
+}
+
+/*
+  表头背景（「设置 → 表头背景」）：真凶是 thead —— naive 在 .n-data-table-thead 上自己
+  刷了一层 --n-merged-th-color(#fafafc)，所以只把 th 刷成透明时表头还是那片灰，开关看着
+  完全没反应。这里先把 thead 底色按掉，让表头底色只由 th 决定；开启态用和 shadcn 版
+  同一个表达式 bg-muted/40（--muted 40% 叠在表体白底上，深浅主题都跟着 token 走）。
+*/
+:deep(.n-data-table .n-data-table-thead) {
+  background-color: transparent !important;
+}
+
+.list-page-header-bg :deep(.n-data-table .n-data-table-th) {
+  background-color: color-mix(
+    in oklab,
+    var(--muted) 40%,
+    transparent
+  ) !important;
+}
+
 .list-page-flat-header :deep(.n-data-table .n-data-table-th) {
   background-color: transparent !important;
 }
 
 /*
-  边框关闭：naive 的 th/td 天生带 1px border-bottom（行分隔线），外层卡片本身已有
-  1px 边框，最后一行的 border-bottom 会和分页条 border-top 叠成 2px。这里把 cell 的
-  border 全部清成 0（实测 last/right/bottom 都是 0），行分隔线改用 inset 阴影画：
-  阴影不占 border 宽度，观感与开着时一致，也不会和卡片外框叠线。
+  边框开关（「设置 → 边框」）：只切颜色、不切宽度 —— single-line 恒为 false，
+  naive 的 th/td 常驻 1px right/bottom（末列/末行它自己归零），关掉时把 border-color
+  刷成 transparent，所以切换前后每一格的 rect 完全一致，不会抖 1px。
 */
 .list-page-plain :deep(.n-data-table .n-data-table-th),
 .list-page-plain :deep(.n-data-table .n-data-table-td) {
-  border-bottom: 0 !important;
+  border-color: transparent !important;
 }
 
+/*
+  首帧即终色：naive 在 th/td 上给 border-color 挂了 0.3s transition，切回开启时颜色要
+  从上一帧的值插值过来。旧实现用 `border-bottom: 0` 简写把颜色重置成 currentColor
+  （文字深色），插值过程就是"闪一下黑"；现在只切颜色，且把 border-color 从
+  transition 列表里摘掉，第一帧就是最终灰，没有任何过渡帧。
+*/
+.list-page-bordered :deep(.n-data-table .n-data-table-th),
+.list-page-bordered :deep(.n-data-table .n-data-table-td),
+.list-page-plain :deep(.n-data-table .n-data-table-th),
 .list-page-plain :deep(.n-data-table .n-data-table-td) {
-  box-shadow: inset 0 1px 0 var(--n-merged-border-color);
+  transition-property: background-color, color;
 }
 
 /*

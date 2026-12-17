@@ -207,6 +207,8 @@ const fetchList = (params: Record<string, unknown>) =>
 - 折叠：字段多于 `collapsedCount`（默认 3）时折叠；动作组（重置 / 查询 / 展开收起）固定在检索区最后一行的右侧，查询按钮不带图标，按钮高度与控件一致。
 - 视图状态：`storageKey` 存在时统一存到 `localStorage` 的 `${storageKey}:view`（`{ border, density, headerBackground, hidden, order, zebra }`），并兼容读取旧版 `${storageKey}:columns`；「恢复默认列」回到 `columns` 的初始 `show` 与声明顺序。
 - 排序 / 筛选：都是服务端条件，改动后回到第 1 页并重新取数；表头筛选面板内部点击不会关闭。
+- 表头图标：可排序 / 可筛选的列在表头右侧放一组小图标——筛选按钮在前，排序图标固定在最右；两者未激活时都是 `text-muted-foreground` 灰色，激活后切到 `text-primary-text`（可读主色文本，参考 naive-ui）。**整格表头可点**切换升序 → 降序 → 不排序（键盘 Enter / Space 同样生效），筛选按钮 `stopPropagation`，点它不会改变排序。
+- 形变图标：排序三态、展开 / 收起、全屏、菜单箭头、树形展开等「原地切换」的图标统一用 `QinMorphIcon`（`morphicons`），图标数据取 `@/components/core/base` 导出的 canonical 常量（`sortMorphIcon`、`chevronDownIcon`、`maximizeIcon` 等），不要用 CSS `rotate` 或直接换 lucide 图标名；`QinMorphIcon` 自己持有 `<path>`，避免 Vue 重渲染把动画帧的 `d` 覆盖回初值。
 - 边框：只画单元格之间的内部线（右 + 下），最后一列与最后一行不再画线，避免与外层卡片的边框重叠成双线。
 - 列设置：列设置会列出**全部列**，其中固定列（`fixed: 'right'` 或 `hideable: false`，典型是「操作」列）作为只读项排在最后——显示锁图标、勾选框禁用、不参与拖拽与上移 / 下移，`isColumnPinned(prop)` 可查询；可移动列支持拖拽排序（`useColumnDrag` + `moveColumnTo`），拖动后表头与列表顺序同步，上移 / 下移按钮保留作为键盘可达的备用路径；弹层内部点击不关闭。
 - 跳页整块（「前往」/「页」文案与页码输入）都用主文字色（不要继承容器里的 muted 灰），暗色下不会被误认成禁用；失焦或回车提交后保留值。

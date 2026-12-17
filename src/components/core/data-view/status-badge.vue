@@ -23,7 +23,7 @@ const toneClass = computed(() => {
     case 'danger':
       return 'bg-destructive/10 text-destructive';
     case 'info':
-      return 'bg-primary/10 text-primary';
+      return 'bg-primary/10 text-primary-text';
     default:
       return 'bg-muted text-muted-foreground';
   }

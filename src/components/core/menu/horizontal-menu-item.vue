@@ -55,8 +55,8 @@ const isActive = computed(
       <NavigationMenuTrigger
         :class="
           isActive
-            ? 'qin-horizontal-menu-active bg-primary/10 text-primary'
-            : 'text-header-muted-foreground hover:bg-header-accent hover:text-primary focus:bg-header-accent focus:text-primary data-[state=open]:bg-header-accent data-[state=open]:text-primary bg-transparent'
+            ? 'qin-horizontal-menu-active bg-primary/10 text-(--primary-text-header)'
+            : 'text-header-muted-foreground hover:bg-header-accent focus:bg-header-accent data-[state=open]:bg-header-accent bg-transparent hover:text-(--primary-text-header) focus:text-(--primary-text-header) data-[state=open]:text-(--primary-text-header)'
         "
         class="qin-horizontal-menu-item gap-2 px-3"
       >
@@ -65,7 +65,7 @@ const isActive = computed(
         <span>{{ item.name }}</span>
         <span
           v-if="item.badge !== undefined && item.badge !== ''"
-          class="bg-primary/10 text-primary max-w-14 truncate rounded-full px-1.5 py-0.5 text-[10px] leading-none font-semibold"
+          class="bg-primary/10 max-w-14 truncate rounded-full px-1.5 py-0.5 text-[10px] leading-none font-semibold text-(--primary-text-header)"
         >
           {{ item.badge }}
         </span>
@@ -96,8 +96,8 @@ const isActive = computed(
         :aria-current="isActive ? 'page' : undefined"
         :class="
           isActive
-            ? 'qin-horizontal-menu-active bg-primary/10 text-primary'
-            : 'text-header-muted-foreground hover:bg-header-accent hover:text-primary'
+            ? 'qin-horizontal-menu-active bg-primary/10 text-(--primary-text-header)'
+            : 'text-header-muted-foreground hover:bg-header-accent hover:text-(--primary-text-header)'
         "
         class="qin-horizontal-menu-item h-9 cursor-pointer gap-2 rounded-md px-3 py-0 text-sm font-medium whitespace-nowrap transition-[color,background-color,transform] duration-200 ease-out active:scale-[0.98]"
         style="display: flex; flex-direction: row; align-items: center"
@@ -109,7 +109,7 @@ const isActive = computed(
         <span>{{ item.name }}</span>
         <span
           v-if="item.badge !== undefined && item.badge !== ''"
-          class="bg-primary/10 text-primary max-w-14 truncate rounded-full px-1.5 py-0.5 text-[10px] leading-none font-semibold"
+          class="bg-primary/10 max-w-14 truncate rounded-full px-1.5 py-0.5 text-[10px] leading-none font-semibold text-(--primary-text-header)"
         >
           {{ item.badge }}
         </span>

@@ -359,11 +359,7 @@ function handleDropdownClick(item: DropdownOption): void {
             <p class="text-muted-foreground block text-xs font-medium">
               {{ $t('demo.toggles.radio') }}
             </p>
-            <RadioGroup
-              v-model="frameworkValue"
-              :options="radioOptions"
-              variant="default-filled"
-            />
+            <RadioGroup v-model="frameworkValue" :options="radioOptions" />
           </div>
         </div>
       </Card>

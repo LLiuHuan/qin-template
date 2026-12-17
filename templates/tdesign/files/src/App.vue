@@ -59,3 +59,15 @@ const tdesignLocale = computed<GlobalConfigProvider>(
     <QinToaster />
   </ConfigProvider>
 </template>
+
+<style>
+/*
+ * TDesign 的实心主色按钮把文字写死成 --td-text-color-anti（白），浅主色下对比度不足；
+ * 改接外壳的 --primary-foreground（setting store 按主色亮度派生的白或深灰）。
+ * hover / focus 只改底色与边框，不覆盖文字色；排除禁用态，保住库自己的禁用文字色。
+ * 多写一个 .t-button 提高权重，避免依赖样式加载顺序。
+ */
+.t-button.t-button--variant-base.t-button--theme-primary:not(.t-is-disabled) {
+  color: var(--primary-foreground);
+}
+</style>

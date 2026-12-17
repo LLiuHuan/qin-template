@@ -88,6 +88,8 @@
 
   --color-primary-foreground: var(--primary-foreground);
 
+  --color-primary-text: var(--primary-text);
+
   --color-primary: var(--primary);
 
   --color-popover-foreground: var(--popover-foreground);
@@ -139,6 +141,26 @@
   --primary: #006be6;
 
   --primary-foreground: #ffffff;
+
+  /*
+   * 主色作为**文本/图标色**时的可读变体：直接拿主色当文字，浅主色（橙黄、柠檬绿、
+   * 淡黄）在浅背景上对比度不足；由 setting store 按当前背景算到 4.5:1 写回，
+   * 主色本身（填充/描边）不变。默认 #006be6 对白底 4.95:1，无需派生。
+   */
+  --primary-text: #006be6;
+
+  /*
+   * 半深色顶栏/侧栏（`.qin-layout-header.dark` / `.qin-layout-sidebar.dark`）是深底，
+   * 但全局主题仍是亮色：主色文本按 #161618 深底再派生一份，供深底容器内的菜单使用。
+   */
+  --primary-text-on-dark: #3389eb;
+
+  /*
+   * 顶栏主菜单专用：NavigationMenu 弹层挂在顶栏 DOM 内、自身却是亮底 `--popover`，
+   * 若直接覆盖 `--primary-text` 会串到弹层里的二级菜单。所以顶栏主菜单单独用一个变量，
+   * 只受 `.qin-layout-header.dark` 影响，弹层继续读 `--primary-text`。
+   */
+  --primary-text-header: var(--primary-text);
 
   --secondary: #f2f4f5;
 
@@ -215,6 +237,10 @@ html.dark {
 
   --primary-foreground: #ffffff;
 
+  --primary-text: #409eff;
+
+  --primary-text-on-dark: #409eff;
+
   --secondary: #202226;
 
   --secondary-foreground: #c7c7d1;
@@ -290,15 +316,14 @@ html.dark {
   outline: none;
 }
 /*
- * 暗色下“品牌色文字”的对比度补偿。
+ * 旧版 `text-primary` 在暗色下的兜底补偿。
  *
- * 运行时主题色以行内样式写在 :root 上（src/store/modules/setting.ts 的
- * applyStaticAppearance），一个值同时覆盖亮/暗两套取值，所以 html.dark 里的
- * `--primary: #409eff` 实际被行内值覆盖，暗色下仍是品牌色 #006be6。
- * #006be6 对 #161618 只有 3.65:1，低于 AA 正文 4.5:1：侧栏激活菜单、页签激活项、
- * 顶栏悬浮态都用 `text-primary`，暗色下偏暗难读。
- * 这里只提亮“品牌色作为前景文字”这一种用途，填充/描边（按钮底色、激活下划线）
- * 保持原色，不改变品牌观感。
+ * 仓库内所有“主色当文字 / 图标”的位置已迁移到 `text-primary-text`（见
+ * src/theme/README.md 的“主色前景与主色文本”），由 `--primary-text` 按当前明暗
+ * 背景统一派生，亮/暗都保证 ≥ 4.5:1。这里保留一条兜底规则，照顾仍直接写
+ * `text-primary` 的外部页面或旧代码：运行时主题色以行内样式写在 :root 上，一个
+ * 值同时覆盖亮/暗两套取值，暗色下仍是品牌色，对深底偏暗。
+ * 只提亮“品牌色作为前景文字”这一种用途，填充/描边保持原色。
  */
 html.dark .text-primary {
   color: color-mix(in oklab, var(--primary) 85%, white);
@@ -423,6 +448,23 @@ html.dark .qin-theme-grid-background,
   --sidebar-ring: var(--primary);
 }
 
+/* 半深色侧栏里的纵向/窄栏菜单直接用深底派生的主色文本（顶栏弹层挂在其内也不会被误伤）。 */
+.qin-layout-sidebar.dark {
+  --primary-text: var(--primary-text-on-dark);
+}
+
+/*
+ * 深色顶栏的主菜单用单独变量（避免激活菜单的高优先级规则误伤弹层）；
+ * 顶栏内的下拉弹层会改暗色表面（见下方 viewport 规则），
+ * 届时弹层里的主色文本按深底派生，避免浅主色在暗底上对比度不足。
+ * 同时把顶栏内的 `--primary-text` 也切到深底派生值：用户头像首字、图标等
+ * 直接用 `text-primary-text` 的元素在半深色顶栏上才是可读的浅色。
+ */
+.qin-layout-header.dark {
+  --primary-text: var(--primary-text-on-dark);
+  --primary-text-header: var(--primary-text-on-dark);
+}
+
 /* 半深色 Header 使用自己的文字和交互色，避免继承浅色页面的前景色。 */
 .qin-layout-header.dark {
   --header: #161618;
@@ -541,12 +583,13 @@ html.simple-mode [data-layout='top-left'] .qin-layout-header-logo.dark {
 }
 
 /*
- * 水平菜单的激活文字与图标统一跟随实时主题色。
- * 这里补充稳定选择器，避免 NavigationMenu 的 data-state 样式覆盖组件类。
+ * 水平菜单的激活文字与图标使用可读主色文本（顶栏可能半深色，故按顶栏专用变量取色），
+ * 填充仍保持 --primary 原色。这里补充稳定选择器，避免 NavigationMenu 的 data-state
+ * 样式覆盖组件类。
  */
 .qin-horizontal-menu-active,
 .qin-horizontal-menu-active svg {
-  color: var(--primary) !important;
+  color: var(--primary-text-header) !important;
 }
 
 .qin-horizontal-menu-active {
@@ -555,6 +598,42 @@ html.simple-mode [data-layout='top-left'] .qin-layout-header-logo.dark {
     var(--primary) 10%,
     transparent
   ) !important;
+}
+
+/*
+ * 顶栏主菜单悬停/聚焦/展开时的文字同样使用可读主色文本。
+ * NavigationMenuLink 自带分层的 hover:text-accent-foreground 等 utility，
+ * 与组件上传入的 text-(--primary-text-header) 合并后按生成顺序会被前者压过，
+ * 这里用未分层规则统一（激活态已有上方规则，保持不变）。
+ */
+.qin-horizontal-menu-item:hover,
+.qin-horizontal-menu-item:focus,
+.qin-horizontal-menu-item[data-state='open'] {
+  color: var(--primary-text-header) !important;
+}
+
+/*
+ * 顶栏菜单项的悬停/聚焦/展开底色统一用 --header-accent：
+ * NavigationMenuTrigger 自带 data-[state=open]:hover:bg-accent-hover 等分层 utility，
+ * 展开态下悬停时按优先级会压过组件传入的 hover:bg-header-accent，在深色顶栏上露出亮色块。
+ * 排除激活项，避免盖掉激活态的 --primary/10 背景（简洁模式的透明覆盖仍有更高优先级）。
+ */
+.qin-horizontal-menu-item:not(.qin-horizontal-menu-active):hover,
+.qin-horizontal-menu-item:not(.qin-horizontal-menu-active):focus,
+.qin-horizontal-menu-item:not(.qin-horizontal-menu-active)[data-state='open'] {
+  background-color: var(--header-accent) !important;
+}
+
+/*
+ * 深色（含半深色）顶栏里的下拉面板跟随顶栏成为暗色表面：
+ * 亮色主题下弹层原本仍是 bg-popover 白底，但菜单项在 .qin-layout-header.dark 内
+ * 继承的是暗色侧栏语义（--sidebar-foreground 等），白底浅字几乎看不清。
+ * 同时把弹层内主色文本切到深底派生值，保证激活/悬停项与暗底有足够对比度。
+ */
+.qin-layout-header.dark [data-slot='navigation-menu-viewport'] {
+  --primary-text: var(--primary-text-on-dark);
+  border-color: var(--sidebar-border);
+  background-color: var(--sidebar);
 }
 
 /* 全局暗色顶栏与内容窗口使用同一底色；亮色下的半深色顶栏不受影响。 */
@@ -587,11 +666,11 @@ html.simple-mode .qin-horizontal-menu-active:focus,
 html.simple-mode .qin-horizontal-menu-active[data-state='open'] {
   background-color: transparent !important;
   box-shadow: none !important;
-  color: var(--primary) !important;
+  color: var(--primary-text-header) !important;
 }
 
 html.simple-mode .qin-horizontal-menu-active svg {
-  color: var(--primary) !important;
+  color: var(--primary-text-header) !important;
 }
 
 html.simple-mode.dark .qin-layout-tabbar,

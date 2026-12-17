@@ -65,7 +65,7 @@ function handleSave(): void {
         <div class="space-y-4">
           <div class="flex items-center gap-3">
             <span
-              class="bg-primary/10 text-primary inline-flex size-14 shrink-0 items-center justify-center rounded-full text-lg font-semibold"
+              class="bg-primary/10 text-primary-text inline-flex size-14 shrink-0 items-center justify-center rounded-full text-lg font-semibold"
             >
               {{ avatarText }}
             </span>

@@ -8,9 +8,10 @@ import { expect, test } from '@playwright/test';
  * 1. shadcn 组件的 `outline-none` 工具类会盖掉 `@layer base` 的键盘焦点环，
  *    导致顶栏按钮、表格工具栏按钮、查询输入框、页签关闭按钮拿到 `:focus-visible`
  *    却完全没有焦点指示。现在焦点环写在无层样式里，必须始终可见。
- * 2. 运行时品牌色以行内样式写在 `:root` 上，暗色下仍是 #006be6（对 #161618 只有
- *    3.65:1），侧栏激活菜单、页签激活文字因此不达标；`html.dark .text-primary`
- *    做了提亮，这里锁住 ≥ 4.5:1。
+ * 2. 运行时品牌色以行内样式写在 `:root` 上，一个值同时覆盖明暗；「主色当文字 /
+ *    图标」统一走 `--primary-text`（`text-primary-text`，见 src/theme/README.md），
+ *    由 store 按当前明暗背景派生到 ≥ 4.5:1。这里锁住侧栏激活菜单、页签激活文字
+ *    达到 AA 4.5:1。
  * 3. 页签关闭按钮曾只有 16×16，低于 WCAG 2.2 SC 2.5.8 的最小触控目标 24×24。
  * 4. `prefers-reduced-motion: reduce` 下过渡时长必须被压缩到 0.1s 以内。
  */
@@ -243,7 +244,7 @@ const CONTRAST_RATIO_SCRIPT = `(() => {
     return (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05);
   };
   const activeTab = document.querySelector('[role="tab"][aria-selected="true"]');
-  const activeMenu = document.querySelector('.qin-layout-sidebar nav button.text-primary, .qin-layout-sidebar nav button[aria-current="page"]');
+  const activeMenu = document.querySelector('.qin-layout-sidebar nav button.text-primary-text, .qin-layout-sidebar nav button[aria-current="page"]');
   return {
     activeMenu: activeMenu ? Math.min(ratioOf(activeMenu), ratioOf(activeMenu.querySelector('span') ?? activeMenu)) : null,
     activeTab: activeTab ? ratioOf(activeTab) : null,

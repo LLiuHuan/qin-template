@@ -60,7 +60,7 @@ const emit = defineEmits<{ 'update:modelValue': [value: string] }>();
             <span>{{ option.label }}</span>
             <QinIcon
               v-if="option.value === modelValue"
-              class="text-primary size-4"
+              class="text-primary-text size-4"
               icon="lucide:check"
             />
           </DropdownMenuItem>

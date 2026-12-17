@@ -82,7 +82,16 @@ import {
   TimePicker,
   TreeSelect,
 } from 'tdesign-vue-next';
-import { QinIcon } from '@/components/core/base';
+import {
+  QinIcon,
+  QinMorphIcon,
+  chevronDownIcon,
+  chevronUpIcon,
+  maximizeIcon,
+  minimizeIcon,
+  sortMorphIcon,
+} from '@/components/core/base';
+import type { SortMorphState } from '@/components/core/base';
 import { useColumnDrag } from '@/components/core/data-view/schema/use-column-drag';
 import { useListSchema } from '@/components/core/data-view/schema/use-list-schema';
 import { $t } from '@/locales';
@@ -396,8 +405,26 @@ const tableColumns = computed<PrimaryTableCol<Row>[]>(() => {
       // 表头不要再包 TEllipsis，否则筛选弹层会被 Tooltip 包一层，点不开。
       ellipsis: column.type !== 'actions',
       ellipsisTitle: false,
-      // 只出三态图标并抛 sort-change；真正的排序在 fetch 里做（逻辑层提交 sort）。
-      sorter: Boolean(column.sortable),
+      // 不用库内置 sorter：它只能画固定的双箭头，表头布局也不可控。
+      // 排序图标 / 筛选按钮统一在 header 插槽里自绘，点击整格仍走同一条 sort 逻辑。
+      attrs: column.sortable
+        ? (context: { type?: string }) => {
+            if (context.type !== 'th') return {};
+            return {
+              class: 'list-page__th-cell--sortable',
+              'aria-sort': ariaSort(column.prop),
+              tabindex: 0,
+              onClick: () => {
+                handleSortChange({ sortBy: column.prop, descending: false });
+              },
+              onKeydown: (event: KeyboardEvent) => {
+                if (event.key !== 'Enter' && event.key !== ' ') return;
+                event.preventDefault();
+                handleSortChange({ sortBy: column.prop, descending: false });
+              },
+            };
+          }
+        : undefined,
     });
   }
 
@@ -423,6 +450,24 @@ function handleSortChange(next?: TableSort) {
     return;
   }
   if (sort.value) toggleSort(sort.value.prop);
+}
+
+/** 表头排序图标的三态：不属于当前排序列时是 none（不高亮）。 */
+function sortState(prop: string): SortMorphState {
+  const current = sort.value;
+  if (!current || current.prop !== prop) return 'none';
+  return current.order === 'asc' ? 'asc' : 'desc';
+}
+
+function sortActive(prop: string): boolean {
+  return sort.value?.prop === prop;
+}
+
+function ariaSort(prop: string): 'ascending' | 'descending' | 'none' {
+  const state = sortState(prop);
+  if (state === 'asc') return 'ascending';
+  if (state === 'desc') return 'descending';
+  return 'none';
 }
 
 function rawValue(row: Row, column: { prop: string }) {
@@ -784,8 +829,9 @@ onBeforeUnmount(() => {
             @click="toggleExpanded"
           >
             <template #icon>
-              <QinIcon
-                :icon="expanded ? 'lucide:chevron-up' : 'lucide:chevron-down'"
+              <QinMorphIcon
+                class="size-4"
+                :icon="expanded ? chevronUpIcon : chevronDownIcon"
               />
             </template>
             {{ expanded ? collapseLabel : expandLabel }}
@@ -881,8 +927,9 @@ onBeforeUnmount(() => {
             @click="toggleFullscreen"
           >
             <template #icon
-              ><QinIcon
-                :icon="fullscreen ? 'lucide:minimize' : 'lucide:maximize'"
+              ><QinMorphIcon
+                class="size-4"
+                :icon="fullscreen ? minimizeIcon : maximizeIcon"
             /></template>
           </Button>
 
@@ -1137,8 +1184,19 @@ onBeforeUnmount(() => {
                 }"
                 :aria-label="`${$t('common.filter')} ${column.label}`"
                 :title="$t('common.filter')"
+                @click.stop
               >
-                <template #icon><QinIcon icon="lucide:filter" /></template>
+                <template #icon>
+                  <QinIcon
+                    class="size-3.5"
+                    :class="
+                      filterActive(column.prop)
+                        ? 'text-primary-text'
+                        : 'text-muted-foreground'
+                    "
+                    icon="lucide:filter"
+                  />
+                </template>
               </Button>
               <template #content>
                 <div
@@ -1209,6 +1267,16 @@ onBeforeUnmount(() => {
                 </div>
               </template>
             </Popup>
+            <QinMorphIcon
+              v-if="column.sortable"
+              class="size-3.5"
+              :class="
+                sortActive(column.prop)
+                  ? 'text-primary-text'
+                  : 'text-muted-foreground'
+              "
+              :icon="sortMorphIcon(sortState(column.prop))"
+            />
           </div>
         </template>
 
@@ -1482,32 +1550,57 @@ onBeforeUnmount(() => {
 }
 
 /*
- * 边框开关：不用 t-table 的 bordered（它会额外画一圈外框，和卡片边框重叠），
- * 只画单元格之间的内部线：
- * - 所有 th/td 先清零（库默认给单元格一条 border-bottom）；
- * - 开启时补 right + bottom；
- * - 最后一列去掉 right、最后一行去掉 bottom，避免和卡片/表尾重叠。
+ * 边框开关：不用 t-table 的 bordered（它会额外画一圈外框，和卡片边框重叠）。
+ * 关键约束：切换只允许换颜色，不允许动布局——
+ * - 所有 th/td 常驻 1px right + bottom（关闭态 transparent），开启态只把
+ *   border-color 换成灰色。原先"关闭时 border: 0、开启时再补 1px"会让单元格
+ *   高度在切换前后差 1px（整表高度差 10px），表格会抖一下。
+ * - 末列右边 / 末行下边恒为 0，把外圈让给下面的伪元素，避免和外圈叠成 2px。
  * 用 thead/tbody 限定选择器，是为了压过库的 .t-table--striped:not(...) 规则。
  */
 .list-page__table :deep(.t-table th),
 .list-page__table :deep(.t-table td) {
   border: 0;
+  border-right: 1px solid transparent;
+  border-bottom: 1px solid transparent;
 }
 
-.list-page__table--border :deep(.t-table thead th),
-.list-page__table--border :deep(.t-table tbody td) {
-  border-right: 1px solid var(--td-component-stroke);
-  border-bottom: 1px solid var(--td-component-stroke);
-}
-
-.list-page__table--border :deep(.t-table thead th:last-child),
-.list-page__table--border :deep(.t-table tbody td:last-child) {
+.list-page__table :deep(.t-table thead th:last-child),
+.list-page__table :deep(.t-table tbody td:last-child) {
   border-right: 0;
 }
 
-.list-page__table--border :deep(.t-table tbody tr:last-child td),
-.list-page__table--border :deep(.t-table .t-table__td-last-row) {
+.list-page__table :deep(.t-table tbody tr:last-child td),
+.list-page__table :deep(.t-table .t-table__td-last-row) {
   border-bottom: 0;
+}
+
+/* 开启边框：只切颜色，宽度与位置全程不变。 */
+.list-page__table--border :deep(.t-table thead th),
+.list-page__table--border :deep(.t-table tbody td) {
+  border-color: var(--td-component-stroke);
+}
+
+/*
+ * 外圈：伪元素常驻 1px 边框，关闭态 transparent、开启态灰色；绝对定位不参与布局，
+ * 所以开关不会挤压列宽（直接给容器加真 border 会把内容挤窄 1px）。
+ * 只切 border-color、不加 transition：过渡会让开合瞬间出现一条插值出来的深色线。
+ */
+.list-page__table {
+  position: relative;
+}
+
+.list-page__table::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  border: 1px solid transparent;
+  pointer-events: none;
+}
+
+.list-page__table--border::after {
+  border-color: var(--td-component-stroke);
 }
 
 /* 表头背景：库会把 th 背景设为 inherit、tr 背景设成容器色，两处都要压。 */
@@ -1519,25 +1612,47 @@ onBeforeUnmount(() => {
   background: var(--td-bg-color-secondarycontainer);
 }
 
-/* 表头自定义内容：label 可截断，筛选按钮跟在文字后面。 */
+/* 表头自定义内容：label 占满剩余宽度并截断，右侧图标组（筛选 → 排序）贴右、不换行。 */
 .list-page__th {
-  display: inline-flex;
+  display: flex;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 2px;
-  max-width: 100%;
+  width: 100%;
   min-width: 0;
-  vertical-align: middle;
 }
 
 .list-page__th-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin-right: 2px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* 库给筛选图标外层留了 margin，放进自定义表头后压掉，避免和文字错位。 */
+/* 排序图标不参与压缩：窄列只截断 label，图标始终保持 size-3.5 并贴右。 */
+.list-page__th > svg[data-morph-icon] {
+  flex: 0 0 auto;
+}
+
+.list-page__table :deep(th.list-page__th-cell--sortable) {
+  cursor: pointer;
+  user-select: none;
+}
+
+.list-page__table :deep(th.list-page__th-cell--sortable:focus-visible) {
+  outline: 2px solid var(--td-brand-color);
+  outline-offset: -2px;
+}
+
+/* 筛选按钮收成 24px 方形（跟参考实现一致），也给排序图标留出贴右的位置。 */
 .list-page__filter-trigger {
-  margin-left: -4px;
+  flex: 0 0 auto;
+  width: var(--td-comp-size-xs);
+  height: var(--td-comp-size-xs);
+  margin: 0;
+  padding: 0;
 }
 
 .list-page__filter-trigger :deep(.t-button__text) {

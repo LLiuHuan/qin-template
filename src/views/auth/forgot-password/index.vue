@@ -36,7 +36,7 @@ async function handleSubmit(): Promise<void> {
 
 <template>
   <div class="mb-8">
-    <p class="text-primary mb-2 text-sm font-medium">
+    <p class="text-primary-text mb-2 text-sm font-medium">
       {{ $t('auth.passwordHelp') }}
     </p>
     <h1 class="text-3xl font-semibold tracking-tight">
@@ -51,7 +51,10 @@ async function handleSubmit(): Promise<void> {
     v-if="submitted"
     class="bg-primary/6 border-primary/15 rounded-xl border p-5 text-center"
   >
-    <QinIcon class="text-primary mx-auto size-8" icon="lucide:mail-check" />
+    <QinIcon
+      class="text-primary-text mx-auto size-8"
+      icon="lucide:mail-check"
+    />
     <p class="mt-3 text-sm leading-6">{{ $t('auth.resetSubmitted') }}</p>
   </div>
   <form
@@ -88,7 +91,7 @@ async function handleSubmit(): Promise<void> {
   </form>
 
   <RouterLink
-    class="text-muted-foreground hover:text-primary mt-7 flex items-center justify-center gap-1.5 text-sm transition-colors"
+    class="text-muted-foreground hover:text-primary-text mt-7 flex items-center justify-center gap-1.5 text-sm transition-colors"
     :to="{ name: 'Login' }"
   >
     <QinIcon class="size-4" icon="lucide:arrow-left" />

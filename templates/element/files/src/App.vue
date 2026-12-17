@@ -50,3 +50,21 @@ app?.use(ElLoading);
     <QinToaster />
   </ElConfigProvider>
 </template>
+
+<style>
+/*
+ * 主色实心按钮的底色已由 --el-color-primary 跟随主题色，但文字被 element 写死成
+ * --el-color-white；橙黄、淡黄这类浅主色下白字对比度不足。这里改接外壳的
+ * --primary-foreground（setting store 按主色亮度派生的白或深灰），hover / active /
+ * disabled 各态同步。排除 is-plain / is-text / is-link / is-dashed：它们本来就用主色
+ * 文字配浅色底，不能被实心按钮的前景色覆盖。
+ */
+.el-button.el-button--primary:not(.is-plain):not(.is-text):not(.is-link):not(
+    .is-dashed
+  ) {
+  --el-button-text-color: var(--primary-foreground);
+  --el-button-hover-text-color: var(--primary-foreground);
+  --el-button-active-text-color: var(--primary-foreground);
+  --el-button-disabled-text-color: var(--primary-foreground);
+}
+</style>

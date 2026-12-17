@@ -394,7 +394,7 @@ defineExpose({ clearLockState, requestLock });
                 :alt="displayedUserName"
                 :src="userAvatar"
               />
-              <AvatarFallback class="bg-primary/10 text-primary text-2xl">
+              <AvatarFallback class="bg-primary/10 text-primary-text text-2xl">
                 {{ userInitial }}
               </AvatarFallback>
             </Avatar>
@@ -442,7 +442,7 @@ defineExpose({ clearLockState, requestLock });
               {{ $t('lock.setupSubmit') }}
             </Button>
             <Button
-              class="text-muted-foreground hover:text-primary mt-2.5 w-full hover:bg-transparent"
+              class="text-muted-foreground hover:text-primary-text mt-2.5 w-full hover:bg-transparent"
               type="button"
               variant="ghost"
               @click="handleLogout"
@@ -517,7 +517,7 @@ defineExpose({ clearLockState, requestLock });
               {{ submitting ? $t('lock.verifying') : $t('lock.unlock') }}
             </Button>
             <Button
-              class="text-muted-foreground hover:text-primary mt-2.5 w-full hover:bg-transparent"
+              class="text-muted-foreground hover:text-primary-text mt-2.5 w-full hover:bg-transparent"
               type="button"
               variant="ghost"
               @click="handleLogout"

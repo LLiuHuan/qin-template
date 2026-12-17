@@ -76,6 +76,19 @@ export function useNaiveThemeOverrides(
         primaryColorPressed: tokens.primaryPressed,
         primaryColorSuppl: tokens.primarySuppl,
       },
+      /*
+       * naive 的实心主色按钮把文字写死成 `baseColor`（白），浅主色（橙黄、淡黄）
+       * 下对比度不足；这里把主色按钮各态的文字都接到 `--primary-foreground`
+       * （setting store 按主色亮度派生的白/深灰）。文字按钮、ghost 按钮用的是
+       * `primaryColor` 文本色，保持主色不受影响。
+       */
+      Button: {
+        textColorPrimary: tokens.primaryForeground,
+        textColorHoverPrimary: tokens.primaryForeground,
+        textColorPressedPrimary: tokens.primaryForeground,
+        textColorFocusPrimary: tokens.primaryForeground,
+        textColorDisabledPrimary: tokens.primaryForeground,
+      },
     };
   });
 }

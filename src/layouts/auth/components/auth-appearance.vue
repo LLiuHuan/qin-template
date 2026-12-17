@@ -115,7 +115,7 @@ function toggleTheme(event: MouseEvent): void {
 
       <Button
         :aria-label="$t('auth.themeColor')"
-        class="auth-palette-trigger text-muted-foreground hover:bg-accent hover:text-primary relative z-10 size-8 rounded-full shadow-none"
+        class="auth-palette-trigger text-muted-foreground hover:bg-accent hover:text-primary-text relative z-10 size-8 rounded-full shadow-none"
         size="icon"
         variant="ghost"
       >
@@ -185,7 +185,7 @@ function toggleTheme(event: MouseEvent): void {
           <span>{{ option.label }}</span>
           <QinIcon
             v-if="currentLocale === option.value"
-            class="text-primary size-4"
+            class="text-primary-text size-4"
             icon="lucide:check"
           />
         </DropdownMenuItem>

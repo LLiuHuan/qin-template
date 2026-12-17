@@ -34,9 +34,9 @@
      并托管 th 的点击，跟表头里的筛选按钮抢事件；排序状态只留逻辑层的 `sort` 一个来源，
      点击直接 toggleSort，等价于受控 sortOrder。若改回内建 sorter，必须传 `:sorter`
      + 受控 `:sortOrder` 并关掉 `:show-sorter-tooltip`，否则三态和图标都不受控。
-  4. Popover 不会自己关：列设置 / 设置 / 筛选三个弹层都用受控 open（`v-model:open`），
+  4. Popover 不会自己关：列设置 / 布局 / 设置 / 筛选四个弹层都用受控 open（`v-model:open`），
      内部点击不关闭；只有点外部（@v-c/trigger 的 outside 判定）或按 Esc（本文件自己
-     监听 keydown）才关。
+     监听 keydown）才关。布局是单选，选完由 handler 主动收起。
   5. 分页：antdv-next 的 Pagination 内部顺序写死（total → prev → pager → next → options），
      没有单独关掉 prev / next 的开关，也无法把 sizes / jumper 从 options 里拆出来，所以
      total / sizes / prev / pager / next / jumper 全部按 paginationItems 顺序自绘
@@ -59,6 +59,11 @@
   14. 跳页用 InputNumber（`controls=false` + `type="text"`）而不是 Input：
       前者没有原生 type=number 的上下箭头与 hover 底色，也不用自己解析字符串；
       提交时机只有失焦 / 回车，提交后值留在最终页码上（不清空），并 watch 当前页同步。
+  15. 「边框」开关不能靠改线宽实现：border-style 为 none 时 border-color 的计算值会
+      回落成 currentColor（文字色），加上库自带的 border-color 0.2s transition，开启
+      瞬间会从黑过渡到灰（首帧闪黑）；线宽从 0 变 1 还会让行高/列宽抖 1px。所以
+      th/td 常驻 1px 的透明 right + bottom，只切颜色，并把 transition 收窄成只有
+      background-color（见 style 末尾）。
 -->
 <script setup lang="ts">
 import {
@@ -67,7 +72,6 @@ import {
   Checkbox,
   CheckboxGroup,
   DatePicker,
-  Dropdown,
   Empty,
   Input,
   InputNumber,
@@ -88,7 +92,16 @@ import {
   watch,
 } from 'vue';
 
-import { QinIcon } from '@/components/core/base';
+import {
+  QinIcon,
+  QinMorphIcon,
+  chevronDownIcon,
+  chevronUpIcon,
+  maximizeIcon,
+  minimizeIcon,
+  sortMorphIcon,
+} from '@/components/core/base';
+import type { SortMorphState } from '@/components/core/base';
 import { useColumnDrag, useListSchema } from '@/components/core/data-view';
 import type {
   ListColumn,
@@ -280,8 +293,9 @@ watch(page, (next) => {
   jumpPage.value = next;
 });
 
-/** 列设置 / 设置弹层的受控开关：内部点击不关，点外部或 Esc 才关。 */
+/** 列设置 / 布局 / 设置弹层的受控开关：内部点击不关，点外部或 Esc 才关。 */
 const columnsOpen = ref(false);
+const densityOpen = ref(false);
 const settingsOpen = ref(false);
 
 /** 筛选弹层的受控开关，按列 prop 记录。 */
@@ -313,20 +327,19 @@ const tableSize = computed<'small' | 'middle' | 'large'>(() => {
   return 'middle';
 });
 
+/*
+ * 布局（密度）下拉没有用 Dropdown：它的菜单项由 @v-c/menu 渲染，选中态只能靠
+ * `selectable + selectedKeys` 拿到一个 `.ant-dropdown-menu-item-selected` 的浅底色，
+ * 既没有勾选图标、也透传不出 aria-checked（MenuItem 只给 role="option" 补
+ * aria-selected，其余 aria-* 被 pickDefined 白名单丢掉），"当前选中哪一项"看不出来。
+ * 这里和 element / naive 产物保持一致，改成 Popover + 单选列表（见模板的 density 分支），
+ * 面板直接渲染下面的 densityOptions。
+ */
 const densityOptions = computed<{ label: string; value: ListDensity }[]>(() => [
   { label: $t('common.densityCompact'), value: 'compact' },
   { label: $t('common.densityDefault'), value: 'default' },
   { label: $t('common.densityLoose'), value: 'loose' },
 ]);
-
-/** antdv-next 的 Dropdown 只认 `menu` 这一个对象（items + onClick），不认顶层 items。 */
-const densityMenu = computed(() => ({
-  items: densityOptions.value.map((option) => ({
-    key: option.value,
-    label: option.label,
-  })),
-  onClick: (info: { key: string | number }) => handleDensityClick(info),
-}));
 
 const paginationJustify = computed(() => {
   if (paginationAlign.value === 'left') return 'justify-start';
@@ -458,25 +471,19 @@ function tagColor(key: unknown, row: Row): string {
   return TONE_COLORS[tone];
 }
 
-function headerJustify(key: unknown): string {
+/** 表头 label 对齐跟列对齐一致：右对齐列的数字表头也靠右，图标组仍固定在单元格最右。 */
+function headerAlign(key: unknown): string {
   const align = schemaOf(key).align;
-  if (align === 'right') return 'justify-end';
-  if (align === 'center') return 'justify-center';
-  return 'justify-start';
+  if (align === 'right') return 'text-right';
+  if (align === 'center') return 'text-center';
+  return 'text-left';
 }
 
-/** 逻辑层的 sort 是唯一状态源：本列的当前排序方向。 */
-function sortState(key: unknown): 'asc' | 'desc' | null {
+/** 逻辑层的 sort 是唯一状态源：本列当前的排序三态（未排序 / 升序 / 降序）。 */
+function sortState(key: unknown): SortMorphState {
   const prop = String(key ?? '');
-  if (!prop || sort.value?.prop !== prop) return null;
+  if (!prop || sort.value?.prop !== prop) return 'none';
   return sort.value.order;
-}
-
-function sortIcon(key: unknown): string {
-  const state = sortState(key);
-  if (state === 'asc') return 'lucide:arrow-up';
-  if (state === 'desc') return 'lucide:arrow-down';
-  return 'lucide:chevrons-up-down';
 }
 
 function sortAria(key: unknown): 'ascending' | 'descending' | 'none' {
@@ -559,8 +566,10 @@ function handleSelectionChange(
   emit('selection-change', selected);
 }
 
-function handleDensityClick(info: { key: string | number }): void {
-  setDensity(String(info.key) as ListDensity);
+/** 选中即生效并收起面板：密度是单选，选完没有必要留在面板里。 */
+function handleDensitySelect(value: ListDensity): void {
+  setDensity(value);
+  densityOpen.value = false;
 }
 
 function toolbarLabel(action: ListToolbarAction): string {
@@ -602,6 +611,7 @@ function handlePageChange(next: number): void {
 function handleGlobalKeydown(event: KeyboardEvent): void {
   if (event.key !== 'Escape') return;
   columnsOpen.value = false;
+  densityOpen.value = false;
   settingsOpen.value = false;
   for (const prop of Object.keys(filterOpen)) filterOpen[prop] = false;
 }
@@ -861,9 +871,9 @@ function fieldClass(field: ListSearchField): string {
               type="text"
               @click="toggleExpanded"
             >
-              <QinIcon
+              <QinMorphIcon
                 class="size-4"
-                :icon="expanded ? 'lucide:chevron-up' : 'lucide:chevron-down'"
+                :icon="expanded ? chevronUpIcon : chevronDownIcon"
               />
               <span>{{ expanded ? collapseLabel : expandLabel }}</span>
             </Button>
@@ -895,27 +905,56 @@ function fieldClass(field: ListSearchField): string {
             :aria-label="toolbarLabel('search')"
             :aria-pressed="searchVisible"
             class="crud-icon-btn"
-            :class="searchVisible ? 'text-primary' : 'text-muted-foreground'"
+            :class="
+              searchVisible ? 'text-primary-text' : 'text-muted-foreground'
+            "
             type="text"
             @click="toggleSearchVisible"
           >
             <QinIcon class="size-4" icon="lucide:search" />
           </Button>
 
-          <Dropdown
+          <Popover
             v-else-if="action === 'density'"
-            :menu="densityMenu"
+            v-model:open="densityOpen"
             placement="bottomRight"
             :trigger="['click']"
           >
             <Button
+              :aria-expanded="densityOpen"
+              aria-haspopup="menu"
               :aria-label="toolbarLabel('density')"
               class="crud-icon-btn"
               type="text"
             >
               <QinIcon class="size-4" icon="lucide:align-justify" />
             </Button>
-          </Dropdown>
+            <template #content>
+              <div
+                class="w-36 space-y-0.5"
+                data-slot="density-panel"
+                role="menu"
+                :aria-label="toolbarLabel('density')"
+              >
+                <button
+                  v-for="option in densityOptions"
+                  :key="option.value"
+                  :aria-checked="density === option.value"
+                  class="hover:bg-muted flex w-full items-center justify-between gap-2 rounded px-2 py-1.5 text-left text-xs"
+                  role="menuitemradio"
+                  type="button"
+                  @click="handleDensitySelect(option.value)"
+                >
+                  <span>{{ option.label }}</span>
+                  <QinIcon
+                    v-if="density === option.value"
+                    class="text-primary-text size-3.5"
+                    icon="lucide:check"
+                  />
+                </button>
+              </div>
+            </template>
+          </Popover>
 
           <Button
             v-else-if="action === 'fullscreen'"
@@ -925,9 +964,9 @@ function fieldClass(field: ListSearchField): string {
             type="text"
             @click="toggleFullscreen"
           >
-            <QinIcon
+            <QinMorphIcon
               class="size-4"
-              :icon="fullscreen ? 'lucide:minimize' : 'lucide:maximize'"
+              :icon="fullscreen ? minimizeIcon : maximizeIcon"
             />
           </Button>
 
@@ -1137,82 +1176,101 @@ function fieldClass(field: ListSearchField): string {
             <div
               v-else
               class="flex w-full items-center gap-1"
-              :class="[
-                headerJustify(column.key),
+              :class="
                 schemaOf(column.key).sortable
                   ? 'cursor-pointer select-none'
-                  : '',
-              ]"
-              :aria-sort="sortAria(column.key)"
+                  : ''
+              "
+              :aria-sort="
+                schemaOf(column.key).sortable ? sortAria(column.key) : undefined
+              "
               :data-column-header="String(column.key ?? '')"
-              :data-sort="sortState(column.key) ?? 'none'"
+              :data-sort="sortState(column.key)"
               :role="schemaOf(column.key).sortable ? 'button' : undefined"
               :tabindex="schemaOf(column.key).sortable ? 0 : undefined"
               @click="handleHeaderClick(column.key)"
               @keydown.enter.prevent="handleHeaderClick(column.key)"
               @keydown.space.prevent="handleHeaderClick(column.key)"
             >
-              <span class="truncate">{{ schemaOf(column.key).label }}</span>
-              <QinIcon
-                v-if="schemaOf(column.key).sortable"
-                class="size-3.5 shrink-0"
-                :class="
-                  sortState(column.key)
-                    ? 'text-primary'
-                    : 'text-muted-foreground'
-                "
-                :icon="sortIcon(column.key)"
-              />
-
-              <!-- 筛选按钮必须 @click.stop：否则会被表头的排序点击一起接走 -->
-              <Popover
-                v-if="schemaOf(column.key).filterable"
-                :open="Boolean(filterOpen[schemaOf(column.key).prop])"
-                placement="bottomLeft"
-                :trigger="['click']"
-                @update:open="
-                  (next: boolean) =>
-                    (filterOpen[schemaOf(column.key).prop] = next)
-                "
+              <span
+                class="min-w-0 flex-1 truncate"
+                :class="headerAlign(column.key)"
+                >{{ schemaOf(column.key).label }}</span
               >
-                <button
-                  :aria-label="$t('common.filter')"
-                  class="inline-flex cursor-pointer items-center border-0 bg-transparent p-0"
-                  :class="
-                    filterActive(schemaOf(column.key).prop)
-                      ? 'text-primary'
-                      : 'text-muted-foreground'
+
+              <span
+                v-if="
+                  schemaOf(column.key).filterable ||
+                  schemaOf(column.key).sortable
+                "
+                class="inline-flex shrink-0 items-center gap-0.5"
+              >
+                <!-- 筛选按钮必须 @click.stop：否则会被表头的排序点击一起接走 -->
+                <Popover
+                  v-if="schemaOf(column.key).filterable"
+                  :open="Boolean(filterOpen[schemaOf(column.key).prop])"
+                  placement="bottomLeft"
+                  :trigger="['click']"
+                  @update:open="
+                    (next: boolean) =>
+                      (filterOpen[schemaOf(column.key).prop] = next)
                   "
-                  :data-filter="String(column.key ?? '')"
-                  type="button"
-                  @click.stop
                 >
-                  <QinIcon class="size-3.5" icon="lucide:filter" />
-                </button>
-                <template #content>
-                  <div class="w-44" data-slot="filter-panel">
-                    <CheckboxGroup
-                      class="flex flex-col gap-1"
-                      :options="filterOptions(schemaOf(column.key))"
-                      :value="filterValue(schemaOf(column.key).prop)"
-                      @update:value="
-                        (values: unknown[]) =>
-                          handleFilterChange(schemaOf(column.key).prop, values)
-                      "
-                    />
-                    <div class="border-border mt-2 border-t pt-2">
-                      <Button
-                        block
-                        size="small"
-                        type="text"
-                        @click="clearFilters(schemaOf(column.key).prop)"
-                      >
-                        <span>{{ $t('common.clearFilter') }}</span>
-                      </Button>
+                  <button
+                    :aria-label="$t('common.filter')"
+                    class="inline-flex cursor-pointer items-center border-0 bg-transparent p-0"
+                    :class="
+                      filterActive(schemaOf(column.key).prop)
+                        ? 'text-primary-text'
+                        : 'text-muted-foreground'
+                    "
+                    :data-filter="String(column.key ?? '')"
+                    type="button"
+                    @click.stop
+                    @keydown.stop
+                  >
+                    <QinIcon class="size-3.5" icon="lucide:filter" />
+                  </button>
+                  <template #content>
+                    <div class="w-44" data-slot="filter-panel">
+                      <CheckboxGroup
+                        class="flex flex-col gap-1"
+                        :options="filterOptions(schemaOf(column.key))"
+                        :value="filterValue(schemaOf(column.key).prop)"
+                        @update:value="
+                          (values: unknown[]) =>
+                            handleFilterChange(
+                              schemaOf(column.key).prop,
+                              values,
+                            )
+                        "
+                      />
+                      <div class="border-border mt-2 border-t pt-2">
+                        <Button
+                          block
+                          size="small"
+                          type="text"
+                          @click="clearFilters(schemaOf(column.key).prop)"
+                        >
+                          <span>{{ $t('common.clearFilter') }}</span>
+                        </Button>
+                      </div>
                     </div>
-                  </div>
-                </template>
-              </Popover>
+                  </template>
+                </Popover>
+
+                <!-- 排序图标在筛选按钮之后，始终是单元格最右元素 -->
+                <QinMorphIcon
+                  v-if="schemaOf(column.key).sortable"
+                  class="size-3.5"
+                  :class="
+                    sortState(column.key) === 'none'
+                      ? 'text-muted-foreground'
+                      : 'text-primary-text'
+                  "
+                  :icon="sortMorphIcon(sortState(column.key))"
+                />
+              </span>
             </div>
           </template>
         </template>
@@ -1432,43 +1490,48 @@ function fieldClass(field: ListSearchField): string {
 }
 
 /*
- * 「边框」开关：只画内部线，不画外框。
+ * 「边框」开关：几何恒定，只切颜色。
  *
- * 库的 bordered 会给整张表加外框，四条边都画 → 最上一行/最左一列和卡片边框重叠，
- * 顶部、底部各多一条线。这里只给 right + bottom：
- * - 每行最后一格去 right（列数随列设置变化，用 :last-child 判断）；
- * - 最后一行去 bottom（行数随筛选/分页变化，rowClassName 已标 crud-row--last）；
- * - 勾选列、序号列也都是普通 th/td，跟着同一套规则走。
+ * 不能靠「关闭时把线宽清零」来做——线宽一清零，每行/每列就少 1px，开关一碰表格
+ * 行高与列宽就抖；更要命的是 border-style: none 时 border-color 的计算值会回落到
+ * currentColor（文字色 ≈ rgba(0,0,0,.88)），开启瞬间颜色是从「黑」过渡到灰的，
+ * 库又给 border-color 配了 0.2s 的 transition，首帧就会闪出一道黑线。
+ *
+ * 所以所有 th/td 常驻 1px 的 right + bottom（关闭时是 transparent，不画线），
+ * 开启时只切 *_color；并在这条基础规则里把库的 transition 收窄成只有
+ * background-color，border-color 不再过渡，开/关即时生效、首帧就是最终灰。
+ *
+ * 只画内部线、不画外框：库的 bordered 会把四条边都画上，跟卡片边框叠成双线。
+ * - 每行最后一格右边框透明（右边就是卡片自己的边框，列数随列设置变化，用 :last-child）；
+ * - 最后一行下边框透明（下边就是卡片边框，行数随筛选/分页变化，rowClassName 标了 crud-row--last）；
+ * - 勾选列、序号列也都是普通 th/td，跟着同一套规则走；
+ * - 消线用「透明色」而不是「0 宽」，所以开关过程中 rect 完全不变。
  */
+.crud-list-table :deep(.ant-table-thead > tr > th),
+.crud-list-table :deep(.ant-table-tbody > tr:not(.ant-table-measure-row) > td) {
+  border-top: 0;
+  border-left: 0;
+  border-right: 1px solid transparent;
+  border-bottom: 1px solid transparent;
+  transition: background-color var(--ant-motion-duration-mid);
+}
+
 .crud-list-table--bordered :deep(.ant-table-thead > tr > th),
 .crud-list-table--bordered
   :deep(.ant-table-tbody > tr:not(.ant-table-measure-row) > td) {
-  border-top: 0;
-  border-left: 0;
-  border-right: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
+  border-right-color: var(--border);
+  border-bottom-color: var(--border);
 }
 
-/* 最右一列不画右边框：右边就是卡片自己的边框 */
+/* 最右一列不画右边框：右边就是卡片自己的边框（保留 1px 占位，只把颜色切透明） */
 .crud-list-table--bordered :deep(.ant-table-thead > tr > th:last-child),
 .crud-list-table--bordered
   :deep(.ant-table-tbody > tr:not(.ant-table-measure-row) > td:last-child) {
-  border-right: 0;
+  border-right-color: transparent;
 }
 
 /* 最后一行不画下边框：下边就是卡片自己的边框 */
 .crud-list-table--bordered :deep(.ant-table-tbody > tr.crud-row--last > td) {
-  border-bottom: 0;
-}
-
-/*
- * 关闭边框：库默认给 th/td 留了下边框（行分隔线），要显式清零，
- * 否则「关掉边框」之后表格里还会剩横线。
- */
-.crud-list-table:not(.crud-list-table--bordered)
-  :deep(.ant-table-thead > tr > th),
-.crud-list-table:not(.crud-list-table--bordered)
-  :deep(.ant-table-tbody > tr > td) {
-  border: 0;
+  border-bottom-color: transparent;
 }
 </style>

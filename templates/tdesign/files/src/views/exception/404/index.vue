@@ -24,11 +24,11 @@ function backHome(): void {
   <main class="bg-background-deep grid min-h-screen place-items-center p-6">
     <section class="max-w-md text-center">
       <span
-        class="bg-primary/10 text-primary mx-auto grid size-16 place-items-center rounded-3xl"
+        class="bg-primary/10 text-primary-text mx-auto grid size-16 place-items-center rounded-3xl"
       >
         <QinIcon class="size-8" icon="lucide:compass" />
       </span>
-      <p class="text-primary mt-6 text-sm font-medium">404</p>
+      <p class="text-primary-text mt-6 text-sm font-medium">404</p>
       <h1 class="mt-2 text-3xl font-semibold">
         {{ $t('exception.notFoundTitle') }}
       </h1>

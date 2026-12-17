@@ -46,7 +46,7 @@ async function handleSubmit(): Promise<void> {
 
 <template>
   <div class="mb-7">
-    <p class="text-primary mb-2 text-sm font-medium">
+    <p class="text-primary-text mb-2 text-sm font-medium">
       {{ $t('auth.joinUs') }}
     </p>
     <h1 class="text-3xl font-semibold tracking-tight">
@@ -118,7 +118,7 @@ async function handleSubmit(): Promise<void> {
   <p class="text-muted-foreground mt-6 text-center text-sm">
     {{ $t('auth.hasAccount') }}
     <RouterLink
-      class="text-primary hover:text-primary-hover ml-1 font-medium transition-colors"
+      class="text-primary-text ml-1 font-medium hover:underline"
       :to="{ name: 'Login' }"
     >
       {{ $t('auth.login') }}

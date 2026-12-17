@@ -290,7 +290,7 @@ onBeforeUnmount(clearAllLoadTimers);
           >
             <div class="flex items-center gap-2 text-sm">
               <QinIcon
-                class="text-primary size-5 animate-spin"
+                class="text-primary-text size-5 animate-spin"
                 icon="lucide:loader-circle"
               />
               {{ $t('iframe.loading') }}

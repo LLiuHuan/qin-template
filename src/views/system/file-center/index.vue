@@ -712,7 +712,7 @@ onMounted(loadList);
             <dd class="break-all">
               <a
                 v-if="detailHref"
-                class="text-primary underline-offset-4 hover:underline"
+                class="text-primary-text underline-offset-4 hover:underline"
                 :href="detailHref"
                 rel="noopener noreferrer"
                 target="_blank"

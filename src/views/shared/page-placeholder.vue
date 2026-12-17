@@ -29,7 +29,7 @@ const title = computed(() => t(props.titleKey));
       >
         <div class="flex min-w-0 flex-col justify-center">
           <p
-            class="text-primary mb-3 text-xs font-semibold tracking-[0.2em] uppercase"
+            class="text-primary-text mb-3 text-xs font-semibold tracking-[0.2em] uppercase"
           >
             {{ section }}
           </p>

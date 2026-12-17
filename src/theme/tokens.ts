@@ -84,6 +84,11 @@ export function mixHex(
 export interface DesignTokens {
   /** 品牌主色（`--primary`）。 */
   primary: string;
+  /**
+   * 实心主色面上的前景色（`--primary-foreground`）：深主色为白、极浅主色为深灰。
+   * 库的实心主色按钮若把文字写死成白色，应改接这个值。
+   */
+  primaryForeground: string;
   /** 主色的 hover / pressed / suppl 变体，库通常需要这三个。 */
   primaryHover: string;
   primaryPressed: string;
@@ -118,6 +123,7 @@ export function readDesignTokens(): DesignTokens {
     dangerPressed: mixHex(danger, 'black', 0.12),
     fontSize: Number.isFinite(fontSize) ? fontSize : ThemeDefaults.fontSize,
     primary,
+    primaryForeground: readCssColor('--primary-foreground', '#ffffff'),
     primaryHover: mixHex(primary, 'white', 0.12),
     primaryPressed: mixHex(primary, 'black', 0.12),
     primarySuppl: mixHex(primary, 'white', 0.12),

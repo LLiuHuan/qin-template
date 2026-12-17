@@ -82,7 +82,7 @@ const layouts = computed(
         />
         <span
           :class="{
-            'text-primary': preferences.layout.layout === item.value,
+            'text-primary-text': preferences.layout.layout === item.value,
           }"
           class="mt-1.5 block text-center text-xs"
         >

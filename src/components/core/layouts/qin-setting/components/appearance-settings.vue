@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { ColorPicker } from '@/components/ui/color-picker';
 import { $t } from '@/locales';
 import { useSettingStore } from '@/store/modules/setting';
+import { pickContrastForeground, resolveAccessibleColor } from '@/utils/common';
 import { ThemeColorPresets, ThemeModeOptions } from '@/utils/preference';
 import SettingNumber from './setting-number.vue';
 import SettingSection from './setting-section.vue';
@@ -29,6 +30,27 @@ function isHexColor(value: string): value is `#${string}` {
 }
 
 /**
+ * 主色预览要把「填充、前景、主色文本、聚焦环」一起写进 DOM，才算完整的一帧预览。
+ * 这四个值的派生规则与 setting store 的 applyStaticAppearance / resolveRingColor 一致，
+ * 只是预览绕过 Pinia、直接写 CSS 变量；漏写前景或主色文本，拖动过程中浅色主色上的
+ * 文字与图标就会短暂沿用旧值。
+ */
+function applyPrimaryColorVariables(value: string): void {
+  const root = document.documentElement;
+  const background = settingStore.isDark ? '#161618' : '#ffffff';
+  const foreground = pickContrastForeground(value);
+  root.style.setProperty('--primary', value);
+  root.style.setProperty('--primary-foreground', foreground);
+  root.style.setProperty(
+    '--primary-text',
+    resolveAccessibleColor(value, background, 4.5),
+  );
+  root.style.setProperty('--sidebar-primary', value);
+  root.style.setProperty('--sidebar-primary-foreground', foreground);
+  root.style.setProperty('--ring', resolveAccessibleColor(value, background));
+}
+
+/**
  * 颜色拖动只在浏览器绘制帧内更新 CSS 变量，不直接写 Pinia。
  * 这样既能保持实时预览，也不会在每个 pointermove 上序列化全部偏好设置。
  */
@@ -38,9 +60,7 @@ function previewCustomColor(value: string): void {
   root.classList.add('theme-color-previewing');
   if (colorPreviewFrame) cancelAnimationFrame(colorPreviewFrame);
   colorPreviewFrame = requestAnimationFrame(() => {
-    root.style.setProperty('--primary', value);
-    root.style.setProperty('--sidebar-primary', value);
-    root.style.setProperty('--ring', value);
+    applyPrimaryColorVariables(value);
   });
 }
 
@@ -74,9 +94,7 @@ onBeforeUnmount(() => {
   if (colorPreviewCleanupFrame) cancelAnimationFrame(colorPreviewCleanupFrame);
   const root = document.documentElement;
   root.classList.remove('theme-color-previewing');
-  root.style.setProperty('--primary', preferences.theme.primaryColor);
-  root.style.setProperty('--sidebar-primary', preferences.theme.primaryColor);
-  root.style.setProperty('--ring', preferences.theme.primaryColor);
+  applyPrimaryColorVariables(preferences.theme.primaryColor);
 });
 const modes = computed(() => [
   {
@@ -112,7 +130,7 @@ const radiusOptions = [
         :key="mode.value"
         :class="
           preferences.theme.mode === mode.value
-            ? 'border-primary bg-primary/5 text-primary'
+            ? 'border-primary bg-primary/5 text-primary-text'
             : 'border-border hover:border-primary/40'
         "
         :aria-pressed="preferences.theme.mode === mode.value"
@@ -171,7 +189,7 @@ const radiusOptions = [
               ? 'scale-100 opacity-100'
               : 'scale-75 opacity-0'
           "
-          class="text-primary size-3.5 shrink-0 transition-[opacity,transform] duration-150"
+          class="text-primary-text size-3.5 shrink-0 transition-[opacity,transform] duration-150"
           icon="lucide:check"
         />
       </Button>

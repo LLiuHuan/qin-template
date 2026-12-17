@@ -102,12 +102,47 @@ describe('setting store 偏好初始化', () => {
     expect(cssVariables.get('--primary')).toBe('#006be6');
     expect(cssVariables.get('--primary-foreground')).toBe('#ffffff');
     expect(cssVariables.get('--sidebar-primary-foreground')).toBe('#ffffff');
+    // 默认主色对白底 4.95:1，主色文本无需派生，直接用品牌色。
+    expect(cssVariables.get('--primary-text')).toBe('#006be6');
+    // 半深色顶栏/侧栏按深底 #161618 取 4.5:1：默认蓝要提亮。
+    expect(cssVariables.get('--primary-text-on-dark')).toBe('#3389eb');
 
     store.patchPreferences({ theme: { primaryColor: '#f59e0b' } });
 
-    // 浅色主色必须切换成深色前景，否则白字对比度不足 2:1。
+    // 橙黄属于中等亮度品牌色：白字对比度 2.15:1 ≥ 2:1，保留白字，
+    // 不再像以前那样按最大对比度翻成近黑。
+    expect(cssVariables.get('--primary-foreground')).toBe('#ffffff');
+    expect(cssVariables.get('--sidebar-primary-foreground')).toBe('#ffffff');
+    // 但橙黄直接当文字对白底只有 2.15:1，主色文本派生为达到 4.5:1 的深琥珀色。
+    expect(cssVariables.get('--primary-text')).toBe('#935f07');
+    // 橙黄本身在深底上已足够亮，半深色表面直接用品牌色。
+    expect(cssVariables.get('--primary-text-on-dark')).toBe('#f59e0b');
+
+    store.patchPreferences({ theme: { primaryColor: '#fbbf24' } });
+
+    // 极浅主色（白字对比度不足 2:1）必须切换成深色前景。
     expect(cssVariables.get('--primary-foreground')).toBe('#111111');
     expect(cssVariables.get('--sidebar-primary-foreground')).toBe('#111111');
+    // 淡黄做文字同样要压深才可读（4.5:1）。
+    expect(cssVariables.get('--primary-text')).toBe('#7e6012');
+    // 淡黄在深底上对比度极高，无需再提亮。
+    expect(cssVariables.get('--primary-text-on-dark')).toBe('#fbbf24');
+  });
+
+  it('主色文本按明暗背景取不同的派生方向', () => {
+    const store = useSettingStore();
+    store.initializePreferences();
+
+    // 默认主色 #006be6 对白底 4.95:1 直接用；暗底只有 3.65:1，要提亮到 4.5:1。
+    expect(cssVariables.get('--primary-text')).toBe('#006be6');
+    store.patchPreferences({ theme: { mode: 'dark' } });
+    expect(cssVariables.get('--primary-text')).toBe('#3389eb');
+
+    // 橙黄本身够亮，暗底直接使用品牌色；换回亮底才需要压深。
+    store.patchPreferences({ theme: { primaryColor: '#f59e0b' } });
+    expect(cssVariables.get('--primary-text')).toBe('#f59e0b');
+    store.patchPreferences({ theme: { mode: 'light' } });
+    expect(cssVariables.get('--primary-text')).toBe('#935f07');
   });
 
   it('重复调用只初始化一次，不重复迁移或覆盖运行态修改', () => {

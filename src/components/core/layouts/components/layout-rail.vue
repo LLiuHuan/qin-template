@@ -130,7 +130,7 @@ const resolvedLogoSrc = computed(() =>
                   :aria-label="menu.name"
                   :class="[
                     menu.path === active
-                      ? 'bg-sidebar-primary/10 text-sidebar-primary'
+                      ? 'bg-sidebar-primary/10 text-primary-text'
                       : 'text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
                     showLabel ? 'h-14 gap-1' : 'h-11',
                     styleType === 'plain' ? 'rounded-none' : 'rounded-lg',

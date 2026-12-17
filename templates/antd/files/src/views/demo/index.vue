@@ -229,7 +229,12 @@ function handleMenuClick(info: { key: string | number }): void {
         <p class="text-muted-foreground mb-4 text-xs leading-5">
           {{ $t('demo.input.description') }}
         </p>
-        <div class="space-y-3">
+        <!--
+          这里用 flex + gap 而不是 space-y-3：antd 组件自身注入的样式未分层，且带 margin
+          重置，优先级高于 Tailwind `@layer utilities` 里靠 margin 实现的 space-y-*，
+          相邻输入框会被压成 0 间距；flex + gap 不依赖 margin，与其它库演示页的 12px 对齐。
+        -->
+        <div class="flex flex-col gap-3">
           <Input
             v-model:value="inputValue"
             :maxlength="64"
@@ -395,7 +400,8 @@ function handleMenuClick(info: { key: string | number }): void {
         <p class="text-muted-foreground mb-4 text-xs leading-5">
           {{ $t('demo.card.description') }}
         </p>
-        <div class="space-y-3">
+        <!-- 同上：antd 组件自身的未分层样式带 margin 重置，space-y-3（靠 margin 实现）失效，改用 flex + gap 保证 12px 间距。 -->
+        <div class="flex flex-col gap-3">
           <Card size="small" :title="$t('demo.card.basic')">
             <p class="text-sm leading-6">{{ $t('demo.card.basicContent') }}</p>
           </Card>

@@ -2,7 +2,16 @@
 import { computed, ref, useId, watch } from 'vue';
 import type { AcceptableValue } from 'reka-ui';
 
-import { QinIcon } from '@/components/core/base';
+import {
+  QinIcon,
+  QinMorphIcon,
+  chevronDownIcon,
+  chevronUpIcon,
+  maximizeIcon,
+  minimizeIcon,
+  sortMorphIcon,
+} from '@/components/core/base';
+import type { SortMorphState } from '@/components/core/base';
 import {
   DataTable,
   StatusBadge,
@@ -391,11 +400,16 @@ function cellStyle(column: ListColumn): Record<string, string> {
   return style;
 }
 
-/** 表头单元格的额外边框：跟随「设置 → 边框」。 */
+/**
+ * 表头/单元格的额外边框：跟随「设置 → 边框」。
+ * 始终保留 1px 的右/下边框，关闭时只把颜色设为透明 —— 这样切换边框不会改变
+ * 单元格尺寸与行高（否则每次开关都会抖 1px）。外层卡片已有边框，所以末列末行
+ * 仍由调用处把对应边归零，避免与外框叠成 2px。
+ */
 const borderClass = computed(() =>
-  // 只画单元格之间的内部线：外层卡片已有边框，再给单元格加四边 border
-  // 就会在表格顶部/底部/左右出现两条重叠的线。
-  border.value ? 'border-border/60 border-r border-b' : '',
+  border.value
+    ? 'border-border/60 border-r border-b'
+    : 'border-transparent border-r border-b',
 );
 
 /** 斑马线：偶数行（从 0 开始算，即第 2、4 行）加底色。 */
@@ -404,14 +418,21 @@ function rowClass(position: number): string {
   return position % 2 === 1 ? 'bg-muted/30' : '';
 }
 
-function sortIcon(prop: string): string {
+function sortState(prop: string): SortMorphState {
   const current = sort.value;
-  if (!current || current.prop !== prop) return 'lucide:chevrons-up-down';
-  return current.order === 'asc' ? 'lucide:arrow-up' : 'lucide:arrow-down';
+  if (!current || current.prop !== prop) return 'none';
+  return current.order === 'asc' ? 'asc' : 'desc';
 }
 
 function sortActive(prop: string): boolean {
   return sort.value?.prop === prop;
+}
+
+function ariaSort(prop: string): 'ascending' | 'descending' | 'none' {
+  const state = sortState(prop);
+  if (state === 'asc') return 'ascending';
+  if (state === 'desc') return 'descending';
+  return 'none';
 }
 
 function filterActive(prop: string): boolean {
@@ -539,7 +560,7 @@ function toolbarLabel(action: ListToolbarAction): string {
               >
                 <div
                   v-if="field.type === 'switch'"
-                  class="flex h-9 items-center"
+                  class="flex h-8 items-center"
                 >
                   <Switch
                     :id="inputId(field.prop)"
@@ -558,7 +579,11 @@ function toolbarLabel(action: ListToolbarAction): string {
                       handleSelectChange(field.prop, field.options, next)
                   "
                 >
-                  <SelectTrigger :id="inputId(field.prop)" class="w-full">
+                  <SelectTrigger
+                    :id="inputId(field.prop)"
+                    size="sm"
+                    class="w-full"
+                  >
                     <SelectValue
                       :placeholder="field.placeholder || $t('common.all')"
                     />
@@ -586,6 +611,7 @@ function toolbarLabel(action: ListToolbarAction): string {
                 >
                   <Input
                     :id="inputId(field.prop)"
+                    class="h-8"
                     :model-value="rangeValue(field.prop, 0)"
                     :type="
                       field.type === 'daterange' ? 'date' : 'datetime-local'
@@ -597,6 +623,7 @@ function toolbarLabel(action: ListToolbarAction): string {
                   />
                   <span class="text-muted-foreground text-xs">~</span>
                   <Input
+                    class="h-8"
                     :model-value="rangeValue(field.prop, 1)"
                     :type="
                       field.type === 'daterange' ? 'date' : 'datetime-local'
@@ -611,6 +638,7 @@ function toolbarLabel(action: ListToolbarAction): string {
                 <Input
                   v-else
                   :id="inputId(field.prop)"
+                  class="h-8"
                   :model-value="textValue(field.prop)"
                   :placeholder="field.placeholder"
                   :type="
@@ -637,22 +665,22 @@ function toolbarLabel(action: ListToolbarAction): string {
             class="flex flex-wrap items-center justify-end gap-2 sm:col-span-2 xl:col-span-1 xl:col-start-4"
             data-slot="query-panel-actions"
           >
-            <Button class="h-9" type="button" variant="outline" @click="reset">
+            <Button size="sm" type="button" variant="outline" @click="reset">
               {{ resetLabel }}
             </Button>
-            <Button class="h-9" type="submit" :disabled="searching">
+            <Button size="sm" type="submit" :disabled="searching">
               {{ searchLabel }}
             </Button>
             <Button
               v-if="canExpand"
-              class="h-9"
+              size="sm"
               type="button"
               variant="ghost"
               @click="toggleExpanded"
             >
-              <QinIcon
+              <QinMorphIcon
                 class="size-4"
-                :icon="expanded ? 'lucide:chevron-up' : 'lucide:chevron-down'"
+                :icon="expanded ? chevronUpIcon : chevronDownIcon"
               />
               {{ expanded ? collapseLabel : expandLabel }}
             </Button>
@@ -691,7 +719,7 @@ function toolbarLabel(action: ListToolbarAction): string {
                 v-else-if="action === 'search'"
                 :aria-label="toolbarLabel(action)"
                 :aria-pressed="searchVisible"
-                :class="searchVisible ? 'text-primary' : ''"
+                :class="searchVisible ? 'text-primary-text' : ''"
                 size="icon-sm"
                 type="button"
                 variant="ghost"
@@ -735,9 +763,9 @@ function toolbarLabel(action: ListToolbarAction): string {
                 variant="ghost"
                 @click="toggleFullscreen"
               >
-                <QinIcon
+                <QinMorphIcon
                   class="size-4"
-                  :icon="fullscreen ? 'lucide:minimize' : 'lucide:maximize'"
+                  :icon="fullscreen ? minimizeIcon : maximizeIcon"
                 />
               </Button>
 
@@ -933,82 +961,92 @@ function toolbarLabel(action: ListToolbarAction): string {
           class="font-medium whitespace-nowrap"
           :class="[
             cellPadding,
-            cellAlign(column),
             borderClass,
+            column.sortable ? 'cursor-pointer select-none' : '',
             columnIndex === visibleColumns.length - 1 ? 'border-r-0' : '',
           ]"
           :style="cellStyle(column)"
+          :aria-sort="column.sortable ? ariaSort(column.prop) : undefined"
+          :tabindex="column.sortable ? 0 : undefined"
+          @click="column.sortable ? toggleSort(column.prop) : undefined"
+          @keydown.enter.prevent="
+            column.sortable ? toggleSort(column.prop) : undefined
+          "
+          @keydown.space.prevent="
+            column.sortable ? toggleSort(column.prop) : undefined
+          "
         >
-          <div
-            class="inline-flex items-center gap-1"
-            :class="
-              column.align === 'right'
-                ? 'justify-end'
-                : column.align === 'center'
-                  ? 'justify-center'
-                  : ''
-            "
-          >
-            <button
-              v-if="column.sortable"
-              class="hover:text-foreground inline-flex cursor-pointer items-center gap-1"
-              :class="sortActive(column.prop) ? 'text-foreground' : ''"
-              type="button"
-              @click="toggleSort(column.prop)"
+          <div class="flex w-full items-center gap-1">
+            <span class="min-w-0 flex-1 truncate" :class="cellAlign(column)">{{
+              column.label
+            }}</span>
+            <span
+              v-if="column.filterable || column.sortable"
+              class="inline-flex shrink-0 items-center gap-0.5"
             >
-              {{ column.label }}
-              <QinIcon
-                class="size-3.5 opacity-60"
-                :icon="sortIcon(column.prop)"
-              />
-            </button>
-            <template v-else>{{ column.label }}</template>
-
-            <Popover v-if="column.filterable">
-              <PopoverTrigger as-child>
-                <Button
-                  :aria-label="$t('common.filter')"
-                  class="size-6"
-                  :class="filterActive(column.prop) ? 'text-primary' : ''"
-                  size="icon-sm"
-                  type="button"
-                  variant="ghost"
-                >
-                  <QinIcon class="size-3.5" icon="lucide:filter" />
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent align="start" class="w-52 p-2">
-                <p class="text-muted-foreground px-2 pb-1 text-xs">
-                  {{ column.label }}
-                </p>
-                <div class="max-h-56 overflow-y-auto">
-                  <label
-                    v-for="option in column.options ?? []"
-                    :key="String(option.value)"
-                    class="hover:bg-muted/60 flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm"
-                  >
-                    <Checkbox
-                      :model-value="isFilterChecked(column.prop, option.value)"
-                      @update:model-value="
-                        toggleFilter(column.prop, option.value)
-                      "
-                    />
-                    <span class="truncate">{{ option.label }}</span>
-                  </label>
-                </div>
-                <div class="border-border/60 mt-2 border-t pt-2">
+              <Popover v-if="column.filterable">
+                <PopoverTrigger as-child>
                   <Button
-                    class="w-full justify-center"
-                    size="sm"
+                    :aria-label="$t('common.filter')"
+                    class="size-6"
+                    :class="
+                      filterActive(column.prop)
+                        ? 'text-primary-text'
+                        : 'text-muted-foreground'
+                    "
+                    size="icon-sm"
                     type="button"
                     variant="ghost"
-                    @click="clearFilters(column.prop)"
+                    @click.stop
                   >
-                    {{ $t('common.clearFilter') }}
+                    <QinIcon class="size-3.5" icon="lucide:filter" />
                   </Button>
-                </div>
-              </PopoverContent>
-            </Popover>
+                </PopoverTrigger>
+                <PopoverContent align="start" class="w-52 p-2">
+                  <p class="text-muted-foreground px-2 pb-1 text-xs">
+                    {{ column.label }}
+                  </p>
+                  <div class="max-h-56 overflow-y-auto">
+                    <label
+                      v-for="option in column.options ?? []"
+                      :key="String(option.value)"
+                      class="hover:bg-muted/60 flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm"
+                    >
+                      <Checkbox
+                        :model-value="
+                          isFilterChecked(column.prop, option.value)
+                        "
+                        @update:model-value="
+                          toggleFilter(column.prop, option.value)
+                        "
+                      />
+                      <span class="truncate">{{ option.label }}</span>
+                    </label>
+                  </div>
+                  <div class="border-border/60 mt-2 border-t pt-2">
+                    <Button
+                      class="w-full justify-center"
+                      size="sm"
+                      type="button"
+                      variant="ghost"
+                      @click="clearFilters(column.prop)"
+                    >
+                      {{ $t('common.clearFilter') }}
+                    </Button>
+                  </div>
+                </PopoverContent>
+              </Popover>
+              <QinMorphIcon
+                v-if="column.sortable"
+                class="size-3.5"
+                :class="
+                  sortActive(column.prop)
+                    ? 'text-primary-text'
+                    : 'text-muted-foreground'
+                "
+                :icon="sortMorphIcon(sortState(column.prop))"
+              />
+            </span>
           </div>
         </th>
       </template>

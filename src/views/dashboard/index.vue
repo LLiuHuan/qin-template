@@ -248,7 +248,7 @@ onMounted(() => {
           </div>
         </div>
         <div
-          class="bg-primary/10 text-primary hidden size-32 place-items-center rounded-3xl md:grid"
+          class="bg-primary/10 text-primary-text hidden size-32 place-items-center rounded-3xl md:grid"
         >
           <QinIcon class="size-14" icon="lucide:sparkles" />
         </div>
@@ -315,7 +315,7 @@ onMounted(() => {
                 </p>
               </div>
               <span
-                class="bg-primary/10 text-primary grid size-9 shrink-0 place-items-center rounded-lg"
+                class="bg-primary/10 text-primary-text grid size-9 shrink-0 place-items-center rounded-lg"
               >
                 <QinIcon class="size-4" :icon="card.icon" />
               </span>

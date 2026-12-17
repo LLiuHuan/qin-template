@@ -14,8 +14,19 @@ describe('pickContrastForeground', () => {
     expect(pickContrastForeground('#1d4ed8')).toBe('#ffffff');
   });
 
-  it('浅色主色使用深色前景', () => {
-    expect(pickContrastForeground('#f59e0b')).toBe('#111111');
+  it('中等亮度主色只要白字达到 2:1 就优先白色前景', () => {
+    // 这些预设色过去按「谁对比度更高」会被判成深灰，橙黄/柠檬绿/远峰蓝上
+    // 顶着近黑图标观感突兀；白字对比度 ≥ 2:1 时保留白字。
+    expect(pickContrastForeground('#f59e0b')).toBe('#ffffff');
+    expect(pickContrastForeground('#10b981')).toBe('#ffffff');
+    expect(pickContrastForeground('#0ea5e9')).toBe('#ffffff');
+    expect(pickContrastForeground('#e84a5f')).toBe('#ffffff');
+    expect(pickContrastForeground('#059669')).toBe('#ffffff');
+  });
+
+  it('极浅主色（白字不足 2:1）使用深色前景', () => {
+    expect(pickContrastForeground('#fbbf24')).toBe('#111111');
+    expect(pickContrastForeground('#fde047')).toBe('#111111');
     expect(pickContrastForeground('#ffffff')).toBe('#111111');
     expect(pickContrastForeground('#fef3c7')).toBe('#111111');
     expect(pickContrastForeground('#ffff00')).toBe('#111111');

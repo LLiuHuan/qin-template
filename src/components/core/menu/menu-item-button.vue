@@ -2,7 +2,12 @@
 import { computed } from 'vue';
 
 import type { FrameworkMenu } from '@/components/core/layouts/menu';
-import { QinIcon } from '@/components/core/base';
+import {
+  QinIcon,
+  QinMorphIcon,
+  chevronDownIcon,
+  chevronRightIcon,
+} from '@/components/core/base';
 
 defineOptions({ name: 'QinMenuItemButton' });
 
@@ -37,13 +42,13 @@ const fallbackText = computed(() => {
     :class="[
       active
         ? styleType === 'plain'
-          ? 'bg-primary/10 text-primary before:bg-primary'
-          : 'bg-primary/10 text-primary'
+          ? 'bg-primary/10 text-primary-text before:bg-primary'
+          : 'bg-primary/10 text-primary-text'
         : containsActive
           ? styleType === 'plain'
-            ? 'text-primary bg-transparent'
+            ? 'text-primary-text bg-transparent'
             : 'bg-sidebar-primary/5 text-sidebar-foreground'
-          : 'text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-primary',
+          : 'text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-primary-text',
       styleType === 'plain'
         ? 'rounded-none before:absolute before:inset-y-0 before:left-0 before:w-0.5 before:rounded-r-full'
         : 'rounded-md',
@@ -76,7 +81,7 @@ const fallbackText = computed(() => {
       v-else-if="collapsed"
       aria-hidden="true"
       :class="collapsedShowTitle ? 'size-4 text-[10px]' : 'size-5 text-xs'"
-      class="bg-sidebar-accent text-sidebar-foreground/70 group-hover:bg-sidebar-accent group-hover:text-sidebar-primary flex shrink-0 items-center justify-center rounded-md font-semibold transition-[color,background-color,transform] duration-200 group-hover:scale-105"
+      class="bg-sidebar-accent text-sidebar-foreground/70 group-hover:bg-sidebar-accent group-hover:text-primary-text flex shrink-0 items-center justify-center rounded-md font-semibold transition-[color,background-color,transform] duration-200 group-hover:scale-105"
     >
       {{ fallbackText }}
     </span>
@@ -93,7 +98,7 @@ const fallbackText = computed(() => {
     </span>
     <span
       v-if="item.badge !== undefined && item.badge !== '' && !collapsed"
-      class="bg-primary/10 text-primary ml-auto max-w-16 shrink-0 truncate rounded-full px-1.5 py-0.5 text-[10px] leading-none font-semibold"
+      class="bg-primary/10 text-primary-text ml-auto max-w-16 shrink-0 truncate rounded-full px-1.5 py-0.5 text-[10px] leading-none font-semibold"
     >
       {{ item.badge }}
     </span>
@@ -101,11 +106,10 @@ const fallbackText = computed(() => {
       v-else-if="item.badge !== undefined && item.badge !== ''"
       class="bg-primary absolute top-1 right-1 size-1.5 rounded-full"
     />
-    <QinIcon
+    <QinMorphIcon
       v-if="hasChildren && !collapsed"
-      :class="{ 'rotate-90': opened }"
-      class="size-3.5 shrink-0 transition-transform"
-      icon="lucide:chevron-right"
+      class="size-3.5 shrink-0"
+      :icon="opened ? chevronDownIcon : chevronRightIcon"
     />
   </button>
 </template>

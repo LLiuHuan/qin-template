@@ -312,6 +312,35 @@ export const useSettingStore = defineStore(
       );
     }
 
+    /**
+     * 计算主色作为**文本/图标色**时对当前背景的可读变体（4.5:1，正文 AA 要求）。
+     *
+     * 主色直接当文字用时，橙黄、柠檬绿、淡黄这类浅主色在浅背景上对比度不足；
+     * 填充/描边（`--primary`）仍保持品牌原色，只有文字用途换成这个派生色。
+     * 亮底往黑混、暗底往白混，所以明暗切换后也要重算。
+     */
+    function resolvePrimaryTextColor(): string {
+      return resolveAccessibleColor(
+        preferences.theme.primaryColor,
+        isDark.value ? '#161618' : '#ffffff',
+        4.5,
+      );
+    }
+
+    /**
+     * 计算「深底表面」上的主色文本变体（始终按 #161618 深底取 4.5:1）。
+     *
+     * 半深色顶栏/侧栏在亮色全局主题下也是深底，而 --primary-text 是按全局明暗
+     * 派生的（亮色时偏深），直接给深底菜单用会偏暗。顶栏/侧栏内的菜单改读这个变量。
+     */
+    function resolvePrimaryTextOnDark(): string {
+      return resolveAccessibleColor(
+        preferences.theme.primaryColor,
+        '#161618',
+        4.5,
+      );
+    }
+
     /** 明暗模式同步写入 DOM，让 View Transition 不必等待异步 watch。 */
     function applyThemeMode(): void {
       const dark = isDark.value;
@@ -322,6 +351,13 @@ export const useSettingStore = defineStore(
       root.style.colorScheme = dark ? 'dark' : 'light';
       // 环色按背景亮度派生，明暗切换后必须重算，否则回到另一主题时焦点环对比度不足。
       root.style.setProperty('--ring', resolveRingColor());
+      // 主色文本同理：同一个品牌色在亮底要往黑混、暗底要往白混，切换主题后需重算。
+      root.style.setProperty('--primary-text', resolvePrimaryTextColor());
+      // 半深色顶栏/侧栏在亮色全局主题下仍按深底取色，主题切换不影响它，但要随主色更新。
+      root.style.setProperty(
+        '--primary-text-on-dark',
+        resolvePrimaryTextOnDark(),
+      );
     }
 
     /** 只在对应偏好变化时更新静态外观变量，避免明暗切换重复触发全局样式写入。 */
@@ -339,12 +375,20 @@ export const useSettingStore = defineStore(
       );
       const primaryColor = preferences.theme.primaryColor;
       /*
-       * 主色可任意自定义，浅色主色（如 #f59e0b）上的白字对比度不足 2:1。
-       * 按 WCAG 相对亮度在白色和深灰之间挑对比度更高的前景色，非法色回退白字。
+       * 主色可任意自定义：极浅色（如淡黄、淡粉）上白字几乎看不清，要换成深灰；
+       * 中等亮度的品牌色（如橙黄、柠檬绿）若按最大对比度翻成深灰又显得发黑突兀，
+       * 所以白字对比度还能达到 2:1 时优先保留白字，只有不够 2:1 才退回深灰。
+       * 具体规则见 pickContrastForeground，非法色回退白字。
        */
       const primaryForeground = pickContrastForeground(primaryColor);
       root.style.setProperty('--primary', primaryColor);
       root.style.setProperty('--primary-foreground', primaryForeground);
+      // 主色文本可读变体：浅主色下不能直接把品牌色当文字，填充面仍用 --primary。
+      root.style.setProperty('--primary-text', resolvePrimaryTextColor());
+      root.style.setProperty(
+        '--primary-text-on-dark',
+        resolvePrimaryTextOnDark(),
+      );
       root.style.setProperty('--sidebar-primary', primaryColor);
       root.style.setProperty('--sidebar-primary-foreground', primaryForeground);
       root.style.setProperty('--ring', resolveRingColor());

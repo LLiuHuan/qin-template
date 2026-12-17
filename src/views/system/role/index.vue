@@ -11,7 +11,13 @@ import type {
   RoleEditPayload,
   RoleTreeNode,
 } from '@/api/core/role';
-import { notify, QinIcon } from '@/components/core/base';
+import {
+  QinIcon,
+  QinMorphIcon,
+  chevronDownIcon,
+  chevronRightIcon,
+  notify,
+} from '@/components/core/base';
 import { AccessControl } from '@/components/core/base/access-control';
 import {
   DataPanel,
@@ -619,12 +625,10 @@ onMounted(async () => {
               type="button"
               @click="toggleRow(row.node)"
             >
-              <QinIcon
+              <QinMorphIcon
                 class="size-4"
                 :icon="
-                  expanded[row.node.id]
-                    ? 'lucide:chevron-down'
-                    : 'lucide:chevron-right'
+                  expanded[row.node.id] ? chevronDownIcon : chevronRightIcon
                 "
               />
             </button>

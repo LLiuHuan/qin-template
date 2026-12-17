@@ -7,7 +7,13 @@ import type {
   ServeLicenseListParams,
   ServeLicenseRecord,
 } from '@/api/core/serve-license';
-import { notify, QinIcon } from '@/components/core/base';
+import {
+  QinIcon,
+  QinMorphIcon,
+  eyeIcon,
+  eyeOffIcon,
+  notify,
+} from '@/components/core/base';
 import { AccessControl } from '@/components/core/base/access-control';
 import {
   DataPanel,
@@ -977,9 +983,9 @@ onMounted(loadList);
                 variant="ghost"
                 @click="secretVisible = !secretVisible"
               >
-                <QinIcon
+                <QinMorphIcon
                   class="size-4"
-                  :icon="secretVisible ? 'lucide:eye-off' : 'lucide:eye'"
+                  :icon="secretVisible ? eyeOffIcon : eyeIcon"
                 />
               </Button>
             </dd>

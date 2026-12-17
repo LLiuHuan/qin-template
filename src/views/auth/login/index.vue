@@ -174,7 +174,7 @@ function handleSocialLogin(provider: string): void {
       </label>
       <span class="group relative block">
         <QinIcon
-          class="text-muted-foreground group-focus-within:text-primary pointer-events-none absolute top-1/2 left-3.5 z-10 size-[18px] -translate-y-1/2 transition-colors"
+          class="text-muted-foreground group-focus-within:text-primary-text pointer-events-none absolute top-1/2 left-3.5 z-10 size-[18px] -translate-y-1/2 transition-colors"
           icon="lucide:user-round"
         />
         <Input
@@ -195,7 +195,7 @@ function handleSocialLogin(provider: string): void {
       </label>
       <span class="group relative block">
         <QinIcon
-          class="text-muted-foreground group-focus-within:text-primary pointer-events-none absolute top-1/2 left-3.5 z-10 size-[18px] -translate-y-1/2 transition-colors"
+          class="text-muted-foreground group-focus-within:text-primary-text pointer-events-none absolute top-1/2 left-3.5 z-10 size-[18px] -translate-y-1/2 transition-colors"
           icon="lucide:lock-keyhole"
         />
         <Input
@@ -226,7 +226,7 @@ function handleSocialLogin(provider: string): void {
       </label>
       <span class="group relative block">
         <QinIcon
-          class="text-muted-foreground group-focus-within:text-primary pointer-events-none absolute top-1/2 left-3.5 z-10 size-[18px] -translate-y-1/2 transition-colors"
+          class="text-muted-foreground group-focus-within:text-primary-text pointer-events-none absolute top-1/2 left-3.5 z-10 size-[18px] -translate-y-1/2 transition-colors"
           icon="lucide:shield-check"
         />
         <Input
@@ -286,7 +286,7 @@ function handleSocialLogin(provider: string): void {
         </span>
       </label>
       <RouterLink
-        class="text-primary hover:text-primary-hover text-sm transition-colors"
+        class="text-primary-text text-sm hover:underline"
         :to="{ name: 'ForgotPassword' }"
       >
         {{ $t('auth.forgotPassword') }}
@@ -375,7 +375,7 @@ function handleSocialLogin(provider: string): void {
   <p class="text-muted-foreground mt-5 text-center text-sm">
     {{ $t('auth.noAccount') }}
     <RouterLink
-      class="text-primary hover:text-primary-hover ml-1 font-medium transition-colors"
+      class="text-primary-text ml-1 font-medium hover:underline"
       :to="{ name: 'Register' }"
     >
       {{ $t('auth.createAccount') }}

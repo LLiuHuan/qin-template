@@ -139,7 +139,7 @@ const activities: ActivityItem[] = [
           </div>
         </div>
         <div
-          class="bg-primary/10 text-primary hidden size-32 place-items-center rounded-3xl md:grid"
+          class="bg-primary/10 text-primary-text hidden size-32 place-items-center rounded-3xl md:grid"
         >
           <QinIcon class="size-14" icon="lucide:sparkles" />
         </div>
@@ -177,7 +177,7 @@ const activities: ActivityItem[] = [
             class="flex items-start gap-3"
           >
             <span
-              class="bg-primary/10 text-primary inline-flex size-8 shrink-0 items-center justify-center rounded-full"
+              class="bg-primary/10 text-primary-text inline-flex size-8 shrink-0 items-center justify-center rounded-full"
             >
               <QinIcon class="size-4" :icon="item.icon" />
             </span>

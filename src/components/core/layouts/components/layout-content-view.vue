@@ -175,7 +175,7 @@ onBeforeUnmount(clearLoadingTimers);
           class="border-border bg-background text-muted-foreground flex items-center gap-2 rounded-lg border px-3 py-2 text-xs shadow-sm"
         >
           <QinIcon
-            class="text-primary size-4 animate-spin"
+            class="text-primary-text size-4 animate-spin"
             icon="lucide:loader-circle"
           />
           {{ $t('common.loading') }}

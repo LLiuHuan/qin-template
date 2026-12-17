@@ -163,7 +163,7 @@ const activities = [
             class="flex items-start gap-3"
           >
             <span
-              class="bg-primary/10 text-primary grid size-6 shrink-0 place-items-center rounded-full text-xs font-medium"
+              class="bg-primary/10 text-primary-text grid size-6 shrink-0 place-items-center rounded-full text-xs font-medium"
             >
               {{ index + 1 }}
             </span>
